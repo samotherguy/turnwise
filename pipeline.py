@@ -486,18 +486,33 @@ def summarize(segments, speakers, status=lambda d: None):
     return llm_json(SUMMARY_PROMPT, text, SUMMARY_SCHEMA)
 
 
+_LOOP = re.compile(r"(.{6,300}?)(?:\s*\1){3,}", re.S)
+
+
+def collapse_loops(text):
+    """A recogniser stuck in a loop ("x y z x y z x y z ...", seen at 13,000 characters) keeps two copies. Normal turns are untouched."""
+    return _LOOP.sub(lambda m: m.group(1) + " " + m.group(1), text) if len(text) > 600 else text
+
+
 def hinglish_english(segments, status, batch_fn=None):
     """Fills seg['hinglish'] / seg['english'] in place. Returns a warning string or ''.
     A batch the model gets wrong keeps its raw words and the rest carry on; an unreachable Ollama stops the pass."""
     batch_fn = batch_fn or llm_batch
+    import gate
     todo = [(i, s) for i, s in enumerate(segments) if s["text"]]
+    src = {i: collapse_loops(s["text"]) for i, s in todo}
+    send = gate.hindi_turns([src[i] for i, _ in todo])   # all True until a gate has been trained (gate.py)
+    for (i, s), go in zip(todo, send):
+        if not go:   # English: both fields are the words as spoken, exactly what the prompt asks the LLM to do with them
+            s["hinglish"] = s["english"] = src[i]
+    todo = [x for x, go in zip(todo, send) if go]
     B = 15
     kept_raw, err = 0, None
     for k in range(0, len(todo), B):
         status(f"{k}/{len(todo)}")
         batch = todo[k:k + B]
         try:
-            got = batch_fn([{"i": i, "text": s["text"]} for i, s in batch])
+            got = batch_fn([{"i": i, "text": src[i]} for i, s in batch])
         except (ValueError, KeyError, TypeError) as e:
             got, kept_raw, err = {}, kept_raw + len(batch), e
         except Exception as e:
@@ -506,8 +521,8 @@ def hinglish_english(segments, status, batch_fn=None):
             return f"Hinglish/English pass failed ({type(e).__name__}: {str(e)[:120]}); is Ollama running with {LLM_MODEL}?"
         for i, s in batch:
             o = got.get(i, {})
-            s["hinglish"] = o.get("hinglish") or s["text"]
-            s["english"] = o.get("english") or s["text"]
+            s["hinglish"] = o.get("hinglish") or src[i]
+            s["english"] = o.get("english") or src[i]
     if kept_raw:
         return f"{kept_raw} of {len(todo)} turns kept their raw words: the model's rewrite was unusable ({type(err).__name__}: {str(err)[:100]})."
     return ""
@@ -617,6 +632,7 @@ if __name__ == "__main__":
     assert strip_context("Kal ka plan. toh toh basically hum log yeh recording transcribe kar rahe hain, baaki details baad mein dekhenge. These are") == "Kal ka plan. These are"
     assert strip_context("Basically, we are transcribing this recording. We will see the rest of the details later.") == ""
     assert strip_context("Okay. Details baad mein bhejna.") == "Okay. Details baad mein bhejna."
+    assert collapse_loops("ab cd ef " * 100) == "ab cd ef ab cd ef " and collapse_loops("so so so so") == "so so so so"
     assert merge_turns([(0, 1, "A"), (1.2, 2, "A"), (2.5, 3, "B"), (3.1, 3.2, "B")]) == [(0, 2, "A"), (2.5, 3.2, "B")]
     assert NUM_CTX == 24576 and "num_ctx" not in llm_json.__code__.co_varnames
     assert magic_packet("00:11:22:AA:bb:cc") == b"\xff" * 6 + b"\x00\x11\x22\xaa\xbb\xcc" * 16 and len(magic_packet("00:11:22:aa:bb:cc")) == 102
