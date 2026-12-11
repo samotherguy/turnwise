@@ -8,7 +8,7 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parent
 NOTES = Path(os.environ.get("NOTES_DIR", "~/notes/audio")).expanduser()
 ASR_BACKEND = os.environ.get("ASR_BACKEND", "qwen")  # qwen | whisper
-ASR_MODE = os.environ.get("ASR_MODE", "window")  # window: transcribe 3-min windows for context, align words to speakers | turns: one clip per speaker turn
+ASR_MAX_NEW_TOKENS = int(os.environ.get("ASR_MAX_NEW_TOKENS", "512"))  # per clip (30 s at most). Real speech stays far below it; a clip stuck in a repetition loop used to run to 3072 and hold its whole batch (15 min -> 4.5 min on a 36-min meeting, every other clip unchanged)
 HF_TOKEN = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN")
 DIAR_MODEL = "pyannote/speaker-diarization-community-1"
 EMB_MODEL = DIAR_MODEL  # centroids come from the diarization pipeline
@@ -166,7 +166,7 @@ class Models:
             else:
                 from qwen_asr import Qwen3ASRModel
                 self._asr = Qwen3ASRModel.from_pretrained("Qwen/Qwen3-ASR-1.7B", dtype=torch.bfloat16, device_map="cuda:0",
-                                                          max_inference_batch_size=8, max_new_tokens=3072)
+                                                          max_inference_batch_size=8, max_new_tokens=ASR_MAX_NEW_TOKENS)
         return self._asr
 
     def aligner(self):
@@ -576,7 +576,7 @@ def run(note_dir):
 
         note = {"id": note_dir.name, "title": meta.get("title") or note_dir.name, "created": meta.get("created") or datetime.datetime.now().isoformat(timespec="seconds"),
                 "duration": round(duration, 1), "language": cfg["language"],
-                "backend": ("qwen3-asr-1.7b" + ("+mms-align" if ASR_MODE == "window" else "")) if ASR_BACKEND == "qwen" else "whisper-large-v3",
+                "backend": "qwen3-asr-1.7b" if ASR_BACKEND == "qwen" else "whisper-large-v3",   # run() transcribes one clip per speaker turn; transcribe_windows + align_words below are not wired in
                 "speakers": spk_names, "folder": meta.get("folder", ""),
                 "summary": summ.get("summary", ""), "action_items": summ.get("action_items", []),
                 "embeddings": embs, "segments": segments}
