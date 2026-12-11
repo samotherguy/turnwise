@@ -14,7 +14,8 @@ DIAR_MODEL = "pyannote/speaker-diarization-community-1"
 EMB_MODEL = DIAR_MODEL  # centroids come from the diarization pipeline
 LLM_MODEL = os.environ.get("LLM_MODEL", "qwen3.5:9b")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
-LLM_SHARES_GPU = any(h in OLLAMA for h in ("127.0.0.1", "localhost"))  # remote Ollama: never evict either side
+LLM_BACKEND = os.environ.get("LLM_BACKEND", "ollama")  # ollama | llamacpp: a llama-server (OpenAI-style API) at OLLAMA_URL, see scripts/setup-llamacpp-remote.sh
+LLM_SHARES_GPU = LLM_BACKEND == "ollama" and any(h in OLLAMA for h in ("127.0.0.1", "localhost"))  # remote LLM: never evict either side
 WAKE_MAC = os.environ.get("WAKE_MAC")  # set to the LLM box's MAC and it gets a Wake-on-LAN packet when its Ollama is down (it powers off when idle)
 NUM_CTX = 24576  # one context size for every Ollama call: a different num_ctx reloads the model (14 s) and drops its KV cache
 CHARS_PER_TOKEN = 2.4  # measured for Hinglish on qwen3.6; prompts longer than NUM_CTX are silently cut in half by Ollama
@@ -383,14 +384,14 @@ def magic_packet(mac):
 def llm_up(timeout=2):
     import urllib.request
     try:  # GET: Ollama's idle check on the other box only counts POSTs, so probing never keeps it awake
-        urllib.request.urlopen(OLLAMA + "/api/version", timeout=timeout).read()
+        urllib.request.urlopen(OLLAMA + ("/health" if LLM_BACKEND == "llamacpp" else "/api/version"), timeout=timeout).read()  # llama-server answers 503 until the model is loaded
         return True
     except Exception:
         return False
 
 
-def wake_llm(wait=150):
-    """Boot the LLM box over Wake-on-LAN if its Ollama is not answering and wait for it (~30 s cold). No-op without WAKE_MAC."""
+def wake_llm(wait=300):
+    """Boot the LLM box over Wake-on-LAN if its LLM is not answering and wait for it (Ollama ~45 s cold; llama-server also has to load the model). No-op without WAKE_MAC."""
     if not WAKE_MAC or llm_up():
         return
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -404,6 +405,15 @@ def wake_llm(wait=150):
 def llm_messages(messages, schema, num_predict=None, temperature=0.1):
     import urllib.request
     wake_llm()
+    if LLM_BACKEND == "llamacpp":
+        body = {"messages": messages, "temperature": temperature, "chat_template_kwargs": {"enable_thinking": False},
+                "response_format": {"type": "json_schema", "json_schema": {"name": "out", "strict": True, "schema": schema}}, **({"max_tokens": num_predict} if num_predict else {})}
+        req = urllib.request.Request(OLLAMA + "/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=1800) as r:
+            res = json.loads(r.read())["choices"][0]
+        if res["finish_reason"] == "length":
+            raise ValueError(f"the model ran past {num_predict or NUM_CTX} tokens")
+        return json.loads(res["message"]["content"])
     opts = {"temperature": temperature, "num_ctx": NUM_CTX, **({"num_predict": num_predict} if num_predict else {})}
     body = {"model": LLM_MODEL, "stream": False, "think": False, "keep_alive": "5m" if LLM_SHARES_GPU else -1, "format": schema,
             "options": opts, "messages": messages}
