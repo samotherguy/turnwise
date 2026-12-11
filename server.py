@@ -38,6 +38,11 @@ def worker():
             chat.index_note(nd)
         except Exception as e:
             print(f"index failed for {nd.name}: {e}")
+        try:
+            import vault
+            vault.after_run(nd)   # folder, related meetings, Obsidian vault
+        except Exception as e:
+            print(f"filing failed for {nd.name}: {e}")
 
 
 def login_of(request):
