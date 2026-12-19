@@ -12,6 +12,11 @@ enum ListenShared {
 
     static var listening: Bool { UserDefaults(suiteName: group)?.bool(forKey: listeningKey) ?? false }
 
+    /// Leaves a start request for the app to pick up when it next comes to the front.
+    static func requestStart() {
+        UserDefaults(suiteName: group)?.set("start", forKey: commandKey)
+    }
+
     /// Asks the running app to stop listening. If it is not running, it is not listening either.
     static func requestStop() {
         let d = UserDefaults(suiteName: group)

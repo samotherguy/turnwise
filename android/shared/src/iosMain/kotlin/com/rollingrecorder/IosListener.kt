@@ -169,7 +169,15 @@ object IosListener {
         addObservers()
         cleanupPartials()
         status = Status.STARTING
-        try { startEngine() } catch (t: Throwable) { status = Status.STOPPED; wanted = false; throw t }
+        log("start requested")
+        // Just after the app comes to the front iOS often refuses the microphone for a second or two
+        // (avfaudio error 2003329396), so a failed first try is retried rather than given up on.
+        try { startEngine(); error = null } catch (t: Throwable) {
+            log("start failed, retrying: ${t.message}")
+            status = Status.PAUSED
+            error = t.message
+            restartSoon(firstDelayMs = 1_000)
+        }
     }
 
     fun stop() {

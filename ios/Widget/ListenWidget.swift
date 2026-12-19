@@ -16,7 +16,8 @@ struct StopListening: AppIntent {
 struct StartListening: AppIntent {
     static let title: LocalizedStringResource = "Start listening"
     func perform() async throws -> some IntentResult & OpensIntent {
-        .result(opensIntent: OpenURLIntent(ListenShared.startURL))
+        ListenShared.requestStart()
+        return .result(opensIntent: OpenURLIntent(ListenShared.startURL))
     }
 }
 
@@ -26,7 +27,7 @@ struct ListenToggle: SetValueIntent {
     // A control's intent has one result type, so both ways open the app: on, to start the microphone
     // (only allowed in the foreground); off, after already telling a running app to stop.
     func perform() async throws -> some IntentResult & OpensIntent {
-        if !value { ListenShared.requestStop() }
+        if value { ListenShared.requestStart() } else { ListenShared.requestStop() }
         return .result(opensIntent: OpenURLIntent(value ? ListenShared.startURL : ListenShared.stopURL))
     }
 }
@@ -66,10 +67,14 @@ struct ListenWidgetView: View {
                 }
                 .tint(.white.opacity(0.2))
             } else {
-                Button(intent: StartListening()) {
-                    Label("Start", systemImage: "play.fill").frame(maxWidth: .infinity)
+                // A plain link: the surest way for a widget to open its app. The app starts listening on
+                // the link, or on the request left in the App Group if the link is lost.
+                Link(destination: ListenShared.startURL) {
+                    Label("Start", systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.black)
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .background(green, in: Capsule())
                 }
-                .tint(green)
             }
         }
         .containerBackground(for: .widget) { Color(red: 0.07, green: 0.07, blue: 0.07) }
