@@ -9,6 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
 // Models and their JSON parsing are in the shared module (ApiModels.kt). The bridges below keep org.json callers
@@ -126,13 +127,28 @@ object Api {
     suspend fun deleteChat(sid: String) { if (LocalNotes.isLocalChat(sid)) withContext(Dispatchers.IO) { LocalNotes.deleteChat(context, sid) } else call("DELETE", "/chats/$sid") }
 }
 
-/** The shared note screen's view of [Api]: notes on the box and, for phone- ids, on this phone. */
-object AndroidNotes : NotesBackend {
+/** The shared screens' view of [Api]: notes and chats on the box and, for phone- ids, on this phone. */
+object AndroidBackend : Backend {
+    private fun JsonObject.org() = JSONObject(toString())
+    private fun JSONObject.kxo() = Json.parseToJsonElement(toString()).jsonObject
     override fun audioUrl(id: String) = Api.audioUrl(id)
+    override suspend fun notes() = Api.notes()
+    override suspend fun search(q: String) = Api.search(q)
     override suspend fun note(id: String) = Api.note(id)
-    override suspend fun patchNote(id: String, body: kotlinx.serialization.json.JsonObject) = Api.patchNote(id, JSONObject(body.toString()))
+    override suspend fun patchNote(id: String, body: JsonObject) = Api.patchNote(id, body.org())
     override suspend fun markdown(id: String) = Api.markdown(id)
     override suspend fun retranscribe(id: String) = Api.retranscribe(id)
     override suspend fun deleteNote(id: String) = Api.deleteNote(id)
     override suspend fun folders() = Api.folders()
+    override suspend fun me() = Api.me()
+    override suspend fun settings() = Api.settings().kxo()
+    override suspend fun putSettings(body: JsonObject) = Api.putSettings(body.org()).kxo()
+    override suspend fun speakers() = Api.speakers()
+    override suspend fun forgetSpeaker(name: String) = Api.forgetSpeaker(name)
+    override suspend fun chats(note: String?) = Api.chats(note)
+    override suspend fun newChat(note: String?, model: String?) = Api.newChat(note, model)
+    override suspend fun chat(sid: String) = Api.chat(sid)
+    override suspend fun ask(sid: String, text: String, model: String) = Api.ask(sid, text, model)
+    override suspend fun clearChat(sid: String) = Api.clearChat(sid)
+    override suspend fun deleteChat(sid: String) = Api.deleteChat(sid)
 }

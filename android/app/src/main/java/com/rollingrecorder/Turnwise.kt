@@ -24,7 +24,7 @@ object Turnwise {
         Waker.init(context)
         // Sending is explicit, so this is the one place the app wakes the box by itself: wake, wait, send the whole file again.
         return try { once(context, baseUrl, uri, name, createdMs, title, folder, onProgress) } catch (e: IOException) {
-            if (!Waker.wakeAndWait()) throw e
+            if (!kotlinx.coroutines.runBlocking { Waker.wakeAndWait() }) throw e   // called on an IO thread
             once(context, baseUrl, uri, name, createdMs, title, folder, onProgress)
         }
     }

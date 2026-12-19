@@ -41,10 +41,10 @@ import kotlinx.coroutines.delay
  * Same rows and grouping as Android's NotesTab, without the phone's recorder, uploads and on-device notes (not in step one).
  */
 @Composable
-fun NotesScreen(server: Server, padding: PaddingValues, openNote: (String) -> Unit) {
+fun NotesScreen(server: Backend, prefs: Prefs, padding: PaddingValues, openNote: (String) -> Unit, top: @Composable () -> Unit = {}) {
     var q by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
-    var view by rememberSaveable { mutableStateOf("date") }
+    var view by rememberSaveable { mutableStateOf(prefs.notesView) }
     LaunchedEffect(q) { delay(250); query = q.trim() }
 
     val notes = rememberPolled("notes|$query|${Bus.notesVersion}", cacheKey = "notes|$query", every = { list -> if (list.any { it.status.busy }) 3_000L else null }) {
@@ -62,6 +62,7 @@ fun NotesScreen(server: Server, padding: PaddingValues, openNote: (String) -> Un
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Brand() }
+        item { top() }
         val diar = settings.value?.text("diarization")
         if (diar != null && diar != "ok") item { Banner("Speaker detection is off: $diar. See Settings.") }
         item {
@@ -80,7 +81,7 @@ fun NotesScreen(server: Server, padding: PaddingValues, openNote: (String) -> Un
         }
         if (query.isEmpty()) item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("date" to "By date", "folder" to "By folder").forEach { (v, l) -> Pill(l, view == v) { view = v } }
+                listOf("date" to "By date", "folder" to "By folder").forEach { (v, l) -> Pill(l, view == v) { view = v; prefs.notesView = v } }
             }
         }
         notes.error?.let { item { Banner(it, error = true) } }

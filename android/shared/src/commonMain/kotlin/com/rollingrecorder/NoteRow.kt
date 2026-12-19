@@ -37,6 +37,7 @@ object PollCache {
     private val map = mutableMapOf<String, Any?>()
     operator fun get(key: String): Any? = map[key]
     operator fun set(key: String, value: Any?) { map[key] = value }
+    fun clear() = map.clear()
 }
 
 /** Bumped when the notes list must reload (upload, delete, rename). */

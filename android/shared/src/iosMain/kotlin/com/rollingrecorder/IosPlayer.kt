@@ -29,7 +29,9 @@ import platform.Foundation.NSURL
 @OptIn(ExperimentalForeignApi::class)
 class IosPlayer : Playback {
     private var player: AVPlayer? = null
-    private var segments: List<Segment> = emptyList()
+    /** The note being played, for the mini player. */
+    var note by mutableStateOf<Note?>(null); private set
+    private val segments get() = note?.segments ?: emptyList()
 
     override var noteId by mutableStateOf<String?>(null); private set
     override var playing by mutableStateOf(false); private set
@@ -56,7 +58,7 @@ class IosPlayer : Playback {
         }
         val secs = CMTimeGetSeconds(item.duration)
         player = p
-        segments = n.segments
+        note = n
         noteId = n.id
         positionMs = 0
         // Browser recordings often carry no duration: fall back to the transcript's.
@@ -66,7 +68,7 @@ class IosPlayer : Playback {
     override fun unload() {
         player?.pause()
         player = null
-        segments = emptyList()
+        note = null
         noteId = null
         playing = false
         positionMs = 0

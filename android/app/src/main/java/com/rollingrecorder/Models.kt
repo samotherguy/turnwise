@@ -51,7 +51,7 @@ object Models {
         if (has(context, spec)) return
         val settings = Settings(context)
         val base = settings.modelsUrl.ifBlank { settings.turnwiseUrl + "/models" }
-        if (base.startsWith(settings.turnwiseUrl)) Waker.wakeIfOff()
+        if (base.startsWith(settings.turnwiseUrl)) kotlinx.coroutines.runBlocking { Waker.wakeIfOff() }   // called on an IO thread
         val part = File(dir(context), spec.name + ".part"); val have = part.length()
         val c = URL("$base/${spec.name}").openConnection() as HttpURLConnection
         try {

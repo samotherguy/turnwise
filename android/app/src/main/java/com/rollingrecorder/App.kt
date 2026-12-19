@@ -210,20 +210,20 @@ fun TurnwiseApp(incoming: MutableState<Intent?>) {
             saveable.SaveableStateProvider(t.toString()) {
                 when (t) {
                     is Screen.NoteS -> NoteScreen(
-                        t.id, t.atSec, AndroidNotes, player, snackbar, pad, back = nav::pop,
+                        t.id, t.atSec, AndroidBackend, player, snackbar, pad, back = nav::pop,
                         openChats = { nav.push(Screen.ChatsS(it)) },
                         openNote = { nid -> nav.push(Screen.NoteS(nid)) },
                         redoOnBox = { nid -> withContext(Dispatchers.IO) { Ingest.redoOnBox(context, nid) } },
                     )
-                    is Screen.ChatsS -> ChatsScreen(t.note, snackbar, pad, back = nav::pop, openChat = { nav.push(Screen.ChatS(it)) })
+                    is Screen.ChatsS -> ChatsScreen(t.note, AndroidBackend, snackbar, pad, back = nav::pop, openChat = { nav.push(Screen.ChatS(it)) })
                     is Screen.ChatS -> ChatScreen(
-                        t.id, player, snackbar, padding, back = nav::pop,
+                        t.id, AndroidBackend, player, snackbar, padding, back = nav::pop,
                         openNote = { id, at -> nav.push(Screen.NoteS(id, at)) },
                         openChat = { nav.pop(); nav.push(Screen.ChatS(it)) },
                     )
                     TAB_LISTEN -> ListenTab(listen, player, snackbar, pad, openNote)
                     TAB_NOTES -> NotesTab(snackbar, pad, uploads, openNote = openNote, upload = ::upload)
-                    2 -> ChatsScreen(null, snackbar, pad, back = null, openChat = { nav.push(Screen.ChatS(it)) })
+                    2 -> ChatsScreen(null, AndroidBackend, snackbar, pad, back = null, openChat = { nav.push(Screen.ChatS(it)) })
                     3 -> ClipsTab(player, snackbar, pad, openNote)
                     else -> SettingsTab(pad)
                 }

@@ -13,10 +13,13 @@ struct TurnwiseApp: App {
 
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        // Written at build time from android/local.properties (see project.yml).
-        let file = Bundle.main.url(forResource: "turnwise-url", withExtension: "txt")
-        let url = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
-        return MainViewControllerKt.MainViewController(turnwiseUrl: url)
+        return MainViewControllerKt.MainViewController(turnwiseUrl: bundled("turnwise-url"), wakerUrl: bundled("waker-url"))
+    }
+
+    /// An address written into the app at build time from android/local.properties (see project.yml).
+    private func bundled(_ name: String) -> String {
+        let file = Bundle.main.url(forResource: name, withExtension: "txt")
+        return file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
     }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {}

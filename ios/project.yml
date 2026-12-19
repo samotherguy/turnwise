@@ -18,6 +18,8 @@ targets:
         CFBundleDisplayName: Turnwise
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
+        NSMicrophoneUsageDescription: Turnwise records meetings on this phone and sends them to your Turnwise server to transcribe.
+        UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CADisableMinimumFrameDurationOnPhone: true
     settings:
@@ -37,10 +39,14 @@ targets:
           [ -d "$ANDROID_HOME" ] || export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
           ./gradlew :shared:embedAndSignAppleFrameworkForXcode
     postBuildScripts:
-      - name: Server address from android/local.properties
+      - name: Addresses from android/local.properties
         basedOnDependencyAnalysis: false
         script: |
-          # The same gitignored file the Android build reads. Written to its own file in the app: Xcode may
-          # reprocess Info.plist after this phase, so a key set there does not stick.
-          url=$(grep -E '^turnwise\.url=' "$SRCROOT/../android/local.properties" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')
-          printf '%s' "${url%/}" > "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/turnwise-url.txt"
+          # The same gitignored file the Android build reads; only the two addresses are copied into the app.
+          # Their own files, not Info.plist: Xcode may reprocess Info.plist after this phase.
+          props="$SRCROOT/../android/local.properties"
+          res="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          for key in turnwise waker; do
+            url=$(grep -E "^$key\.url=" "$props" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')
+            printf '%s' "${url%/}" > "$res/$key-url.txt"
+          done

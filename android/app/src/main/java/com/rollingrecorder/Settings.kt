@@ -3,7 +3,7 @@ package com.rollingrecorder
 import android.content.Context
 
 /** User settings, persisted so they survive process death and reboots. */
-class Settings(context: Context) {
+class Settings(context: Context) : Prefs {
     private val prefs = context.applicationContext
         .getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val notes = context.applicationContext
@@ -27,14 +27,14 @@ class Settings(context: Context) {
         }
 
     /** Base address of the Turnwise server, e.g. https://host.tailnet.ts.net:8446 */
-    var turnwiseUrl: String
+    override var turnwiseUrl: String
         get() = prefs.getString("turnwise_url", DEFAULT_TURNWISE_URL) ?: DEFAULT_TURNWISE_URL
         set(value) {
             prefs.edit().putString("turnwise_url", value).apply()
         }
 
     /** The waker phone's HTTPS address, e.g. https://waker.tailnet.ts.net:8491 */
-    var wakerUrl: String
+    override var wakerUrl: String
         get() = prefs.getString("waker_url", DEFAULT_WAKER_URL) ?: DEFAULT_WAKER_URL
         set(value) {
             prefs.edit().putString("waker_url", value).apply()
@@ -86,7 +86,7 @@ class Settings(context: Context) {
         }
 
     /** Notes list grouping: "date" or "folder". */
-    var notesView: String
+    override var notesView: String
         get() = prefs.getString("notes_view", "date") ?: "date"
         set(value) {
             prefs.edit().putString("notes_view", value).apply()

@@ -55,3 +55,9 @@ fun shareClip(context: Context, uri: Uri) {
     }
     context.startActivity(Intent.createChooser(send, "Share clip"))
 }
+
+/** Points the shared [Waker] at this phone's settings. Safe to call more than once. */
+fun Waker.init(context: Context) {
+    val settings = Settings(context.applicationContext)
+    configure({ settings.turnwiseUrl }, { settings.wakerUrl })
+}

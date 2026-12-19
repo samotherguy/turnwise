@@ -60,7 +60,13 @@ import kotlinx.datetime.format.DayOfWeekNames
 import kotlinx.datetime.format.MonthNames
 import kotlinx.datetime.format.Padding
 import kotlinx.datetime.format.char
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
+import kotlin.time.Instant
 import kotlin.math.roundToLong
 import kotlin.time.Clock
 
@@ -154,17 +160,23 @@ fun PromptDialog(
     title: String, initial: String, onDismiss: () -> Unit, onDone: (String) -> Unit,
     placeholder: String = "", message: String? = null, confirm: String = "OK",
 ) {
-    var text by remember { mutableStateOf(initial) }
+    // Opens focused with the old text selected: typing replaces it, a tap places the cursor.
+    var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Raised,
         title = { Text(title, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (message != null) Text(message, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text(placeholder) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    field, { field = it }, singleLine = true, placeholder = { Text(placeholder) },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
             }
         },
-        confirmButton = { TextButton(onClick = { onDone(text) }) { Text(confirm, color = Green) } },
+        confirmButton = { TextButton(onClick = { onDone(field.text) }) { Text(confirm, color = Green) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
     )
 }
@@ -182,7 +194,10 @@ fun ConfirmDialog(title: String, message: String, confirm: String, destructive: 
 
 /** Existing folders, a new one, or none. Calls [onPick] with "" for no folder. */
 @Composable
-fun FolderDialog(current: String, onDismiss: () -> Unit, loadFolders: suspend () -> Map<String, Int>, onPick: (String) -> Unit) {
+fun FolderDialog(
+    current: String, onDismiss: () -> Unit, loadFolders: suspend () -> Map<String, Int>,
+    title: String = "Move to folder", onPick: (String) -> Unit,
+) {
     var folders by remember { mutableStateOf<List<String>?>(null) }
     var naming by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { folders = runCatching { loadFolders().keys.filter { it.isNotBlank() }.sorted() }.getOrDefault(emptyList()) }
@@ -192,7 +207,7 @@ fun FolderDialog(current: String, onDismiss: () -> Unit, loadFolders: suspend ()
     }
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Raised,
-        title = { Text("Move to folder", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column {
                 (folders ?: emptyList()).forEach { f ->
@@ -396,6 +411,13 @@ private val HHMM = LocalDateTime.Format { hour(); char(':'); minute() }
 private val D_MMM_HHMM = LocalDateTime.Format { day(Padding.NONE); char(' '); monthName(MonthNames.ENGLISH_ABBREVIATED); chars(", "); hour(); char(':'); minute() }
 private val EEE_D_MMM = LocalDate.Format { dayOfWeek(DayOfWeekNames.ENGLISH_ABBREVIATED); chars(", "); day(Padding.NONE); char(' '); monthName(MonthNames.ENGLISH_ABBREVIATED) }
 private val EEE_D_MMM_YYYY = LocalDate.Format { date(EEE_D_MMM); char(' '); year() }
+
+/** Wall-clock seconds now. */
+fun nowSec() = Clock.System.now().toEpochMilliseconds() / 1000.0
+
+/** Epoch seconds as "27 Oct, 21:58" in this device's time zone. */
+fun epochLabel(sec: Double): String =
+    Instant.fromEpochMilliseconds((sec * 1000).toLong()).toLocalDateTime(TimeZone.currentSystemDefault()).format(D_MMM_HHMM)
 
 fun timeLabel(iso: String): String = parseCreated(iso)?.format(HHMM) ?: ""
 

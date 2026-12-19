@@ -51,7 +51,7 @@
 			buildPhases = (
 				5F678CEA45C85541C6829554 /* Build shared Kotlin framework */,
 				9858CAA6247C9151573D0913 /* Sources */,
-				D6FAB80F0EA610E8369076F6 /* Server address from android/local.properties */,
+				414EE5CE40EEE55941468902 /* Addresses from android/local.properties */,
 			);
 			buildRules = (
 			);
@@ -95,6 +95,25 @@
 /* End PBXProject section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		414EE5CE40EEE55941468902 /* Addresses from android/local.properties */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Addresses from android/local.properties";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The same gitignored file the Android build reads; only the two addresses are copied into the app.\n# Their own files, not Info.plist: Xcode may reprocess Info.plist after this phase.\nprops=\"$SRCROOT/../android/local.properties\"\nres=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nfor key in turnwise waker; do\n  url=$(grep -E \"^$key\\.url=\" \"$props\" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')\n  printf '%s' \"${url%/}\" > \"$res/$key-url.txt\"\ndone\n";
+		};
 		5F678CEA45C85541C6829554 /* Build shared Kotlin framework */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -113,25 +132,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "cd \"$SRCROOT/../android\"\n[ -d \"$JAVA_HOME\" ] || export JAVA_HOME=$(/usr/libexec/java_home -v 17 2>/dev/null || echo /opt/homebrew/opt/openjdk@17)\n[ -d \"$ANDROID_HOME\" ] || export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
-		};
-		D6FAB80F0EA610E8369076F6 /* Server address from android/local.properties */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Server address from android/local.properties";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "# The same gitignored file the Android build reads. Written to its own file in the app: Xcode may\n# reprocess Info.plist after this phase, so a key set there does not stick.\nurl=$(grep -E '^turnwise\\.url=' \"$SRCROOT/../android/local.properties\" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')\nprintf '%s' \"${url%/}\" > \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/turnwise-url.txt\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

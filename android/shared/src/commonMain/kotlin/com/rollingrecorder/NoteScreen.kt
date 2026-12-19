@@ -62,7 +62,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import kotlin.time.Clock
 
 private val MODES = listOf("hinglish" to "Hinglish", "english" to "English", "text" to "Original")
 
@@ -74,19 +73,6 @@ fun turnLines(s: Segment, mode: String): Pair<String, String?> = when (mode) {
         val main = s.hinglish ?: s.text
         main to s.english?.takeIf { it.isNotBlank() && it != main }
     }
-}
-
-/**
- * What the note screen needs from the server. The iOS app's [Server] is one; Android's adapter also routes notes made on the phone.
- */
-interface NotesBackend {
-    fun audioUrl(id: String): String
-    suspend fun note(id: String): Note
-    suspend fun patchNote(id: String, body: JsonObject): Note
-    suspend fun markdown(id: String): String
-    suspend fun retranscribe(id: String)
-    suspend fun deleteNote(id: String)
-    suspend fun folders(): Map<String, Int>
 }
 
 /** The app's one audio player, as the note screen drives it: Android's MediaPlayer or iOS's AVPlayer. */
@@ -113,7 +99,7 @@ fun turnAt(segs: List<Segment>, sec: Double): Int {
 
 @Composable
 fun NoteScreen(
-    id: String, atSec: Double?, api: NotesBackend, player: Playback, snackbar: SnackbarHostState, padding: PaddingValues,
+    id: String, atSec: Double?, api: Backend, player: Playback, snackbar: SnackbarHostState, padding: PaddingValues,
     back: () -> Unit, openChats: (String) -> Unit, openNote: (String) -> Unit = {},
     /** Android's on-device notes: send the recording to the box and return the new note's id. Null hides the action. */
     redoOnBox: (suspend (String) -> String)? = null,
@@ -295,8 +281,6 @@ fun NoteScreen(
         }
     }
 }
-
-private fun nowSec() = Clock.System.now().toEpochMilliseconds() / 1000.0
 
 @Composable
 private fun Progress(st: NoteStatus) {
