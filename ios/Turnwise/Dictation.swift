@@ -1,0 +1,368 @@
+import AVFoundation
+import Shared
+import Speech
+
+/// Dictation for the Turnwise keyboard, run inside the app because a keyboard may not use the microphone.
+///
+/// Opening turnwise://dictate starts a session: the microphone stays on in the background for a few minutes
+/// (shared with the listener if that is running). While it lasts, the keyboard's mic button starts and stops
+/// one utterance at a time. Each utterance is transcribed on this phone with Apple's recogniser, or, when
+/// Settings says Server, by the Turnwise server, falling back to the phone if the server is slow or away.
+@MainActor
+final class DictationService {
+    static let shared = DictationService()
+
+    private static let sessionSeconds: Double = 300
+    private static let serverTimeout: TimeInterval = 6
+
+    private var engine: AVAudioEngine?
+    private var state = DictationShared.read()
+    private var expiry: Task<Void, Never>?
+    private let capture = Capture()
+
+    func install() {
+        state.phase = .idle
+        state.aliveUntil = 0
+        DictationShared.write(state)
+        DictationShared.observe(DictationShared.startNote) { [weak self] in self?.startUtterance() }
+        DictationShared.observe(DictationShared.stopNote) { [weak self] in Task { await self?.stopUtterance() } }
+    }
+
+    // MARK: Session
+
+    /// Starts or extends a session. Called when the keyboard opens the app.
+    func openSession() async {
+        guard await AVAudioApplication.requestRecordPermission() else {
+            return fail("Turnwise may not use the microphone. Allow it in Settings › Privacy › Microphone.")
+        }
+        do { try attachMicrophone() } catch { return fail("The microphone is busy: \(error.localizedDescription)") }
+        extend()
+        state.phase = .idle
+        state.detail = "Ready"
+        DictationShared.write(state)
+        if #available(iOS 26, *) { Task { await OnDevice.prepare(locale: Self.locale) } }
+    }
+
+    private func extend() {
+        state.aliveUntil = Date().timeIntervalSince1970 + Self.sessionSeconds
+        expiry?.cancel()
+        expiry = Task { [weak self] in
+            // A heartbeat every few seconds, so the keyboard can tell a live session from an app iOS has closed.
+            while !Task.isCancelled, let self, self.state.aliveUntil > Date().timeIntervalSince1970 {
+                DictationShared.write(self.state, notify: false)
+                try? await Task.sleep(for: .seconds(4))
+            }
+            guard !Task.isCancelled else { return }
+            self?.closeSession()
+        }
+    }
+
+    private func closeSession() {
+        guard state.phase != .listening && state.phase != .working else { return extend() }
+        detachMicrophone()
+        state.aliveUntil = 0
+        state.phase = .idle
+        DictationShared.write(state)
+    }
+
+    /// Uses the listener's microphone when it is running, or starts one just for dictation.
+    private func attachMicrophone() throws {
+        if ListenCommands.shared.recording {
+            if let e = engine { e.inputNode.removeTap(onBus: 0); e.stop(); engine = nil }
+            capture.inputFormat = IosListener.shared.inputFormat
+            IosListener.shared.tap = { [capture] buffer in capture.add(buffer) }
+            return
+        }
+        if engine != nil { return }
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP])
+        try session.setActive(true)
+        let e = AVAudioEngine()
+        let format = e.inputNode.outputFormat(forBus: 0)
+        capture.inputFormat = format
+        e.inputNode.installTap(onBus: 0, bufferSize: 2048, format: format) { [capture] buffer, _ in capture.add(buffer) }
+        e.prepare()
+        try e.start()
+        engine = e
+    }
+
+    private func detachMicrophone() {
+        IosListener.shared.tap = nil
+        if let e = engine {
+            e.inputNode.removeTap(onBus: 0)
+            e.stop()
+            engine = nil
+            if !ListenCommands.shared.listening { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        }
+    }
+
+    // MARK: Utterances
+
+    private func startUtterance() {
+        guard state.alive else { return fail("Open Turnwise from the keyboard first.") }
+        do { try attachMicrophone() } catch { return fail("The microphone is busy: \(error.localizedDescription)") }
+        extend()
+        capture.begin(locale: Self.locale)
+        state.phase = .listening
+        state.detail = "Listening"
+        DictationShared.write(state)
+    }
+
+    private func stopUtterance() async {
+        guard state.phase == .listening else { return }
+        state.phase = .working
+        state.detail = "Transcribing"
+        DictationShared.write(state)
+        let (wav, device) = capture.end()
+        var text = ""
+        var used = "this phone"
+        if DictationSettings.shared.engine == "server", let wav {
+            if let t = await Self.server(wav: wav) { text = t; used = "server" } else { used = "this phone (server unavailable)" }
+        }
+        if text.isEmpty { text = await device() }
+        text = Self.tidy(text)
+        extend()
+        state.id += 1
+        state.text = text
+        state.phase = text.isEmpty ? .error : .done
+        if text.isEmpty {
+            let missing = SpeechModel.missing
+            state.detail = missing && used.hasPrefix("this phone (") ? "Server didn't answer, and this phone's speech model isn't available"
+                : missing ? "This phone's speech model isn't available. Try the Server setting"
+                : "Didn't catch that"
+        } else {
+            state.detail = "Transcribed on \(used)"
+        }
+        DictationShared.write(state)
+    }
+
+    private func fail(_ message: String) {
+        state.phase = .error
+        state.detail = message
+        DictationShared.write(state)
+    }
+
+    // MARK: Engines
+
+    private static var locale: Locale { Locale(identifier: DictationSettings.shared.language) }
+
+    private static func tidy(_ raw: String) -> String {
+        var t = raw
+        if DictationSettings.shared.language.hasPrefix("hi") { t = Hinglish.shared.latin(text: t) }
+        // Fillers the recogniser writes out; the server's clean-up pass does more than this.
+        t = t.replacingOccurrences(of: #"(?i)\b(um+|uh+|erm+|hmm+)\b[,.]?\s*"#, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static var serverURL: String {
+        let saved = UserDefaults.standard.string(forKey: "turnwise_url")
+        let bundled = Bundle.main.url(forResource: "turnwise-url", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        return (saved ?? bundled ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ \n"))
+    }
+
+    /// POST /api/dictate (see docs/specs/dictation-endpoint.md). Nil if the server is away, slow or lacks the route.
+    private static func server(wav: Data) async -> String? {
+        guard !serverURL.isEmpty, let url = URL(string: serverURL + "/api/dictate") else { return nil }
+        let boundary = "turnwise-\(UUID().uuidString)"
+        var body = Data()
+        func field(_ s: String) { body.append(s.data(using: .utf8)!) }
+        field("--\(boundary)\r\nContent-Disposition: form-data; name=\"lang\"\r\n\r\n\(DictationSettings.shared.language)\r\n")
+        field("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+        body.append(wav)
+        field("\r\n--\(boundary)--\r\n")
+        var req = URLRequest(url: url, timeoutInterval: serverTimeout)
+        req.httpMethod = "POST"
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        guard let (data, resp) = try? await URLSession.shared.upload(for: req, from: body),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let text = json["text"] as? String else { return nil }
+        return text
+    }
+}
+
+/// Collects one utterance from the microphone (on the audio thread): fed live to the on-device recogniser,
+/// and kept as 16 kHz mono 16-bit samples for the server.
+final class Capture: @unchecked Sendable {
+    var inputFormat: AVAudioFormat?
+    private let lock = NSLock()
+    private var active = false
+    private var pcm = Data()
+    private var toWav: AVAudioConverter?
+    private let wavFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
+    private var device: AnyObject?   // OnDevice, iOS 26 and later
+
+    func begin(locale: Locale) {
+        lock.lock(); defer { lock.unlock() }
+        pcm = Data()
+        toWav = inputFormat.flatMap { AVAudioConverter(from: $0, to: wavFormat) }
+        if #available(iOS 26, *), let f = inputFormat { device = OnDevice(locale: locale, input: f) } else { device = nil }
+        active = true
+    }
+
+    func add(_ buffer: AVAudioPCMBuffer) {
+        lock.lock(); defer { lock.unlock() }
+        guard active else { return }
+        if #available(iOS 26, *) { (device as? OnDevice)?.feed(buffer) }
+        guard let conv = toWav else { return }
+        let cap = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / buffer.format.sampleRate) + 16
+        guard let out = AVAudioPCMBuffer(pcmFormat: wavFormat, frameCapacity: cap) else { return }
+        var fed = false
+        conv.convert(to: out, error: nil) { _, status in
+            if fed { status.pointee = .noDataNow; return nil }
+            fed = true; status.pointee = .haveData; return buffer
+        }
+        if let p = out.int16ChannelData { pcm.append(Data(bytes: p[0], count: Int(out.frameLength) * 2)) }
+    }
+
+    /// Stops collecting. Returns the WAV for the server, and a way to get the on-device text.
+    func end() -> (Data?, () async -> String) {
+        lock.lock(); defer { lock.unlock() }
+        active = false
+        let wav = pcm.isEmpty ? nil : Self.wav(pcm)
+        let d = device
+        device = nil
+        return (wav, {
+            if #available(iOS 26, *), let d = d as? OnDevice { return await d.finish() }
+            return ""
+        })
+    }
+
+    private static func wav(_ samples: Data) -> Data {
+        var h = Data()
+        func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { h.append(contentsOf: $0) } }
+        func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { h.append(contentsOf: $0) } }
+        h.append("RIFF".data(using: .ascii)!); u32(UInt32(36 + samples.count)); h.append("WAVEfmt ".data(using: .ascii)!)
+        u32(16); u16(1); u16(1); u32(16_000); u32(32_000); u16(2); u16(16)
+        h.append("data".data(using: .ascii)!); u32(UInt32(samples.count))
+        return h + samples
+    }
+}
+
+/// A short diary for diagnosis: tmp/dictation.log inside the app.
+func dlog(_ msg: String) {
+    let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("dictation.log")
+    let line = "\(Date().formatted(date: .omitted, time: .standard)) \(msg)\n"
+    if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
+    else { try? line.data(using: .utf8)!.write(to: url) }
+}
+
+/// Set when Apple's recogniser says its model can't run here (the simulator, or a phone without it).
+enum SpeechModel { nonisolated(unsafe) static var missing = false }
+
+/// Apple's on-device recogniser (SpeechAnalyzer with DictationTranscriber), fed as the person speaks so the
+/// text is ready almost as soon as they stop.
+@available(iOS 26, *)
+final class OnDevice: @unchecked Sendable {
+    private let transcriber: DictationTranscriber
+    private let analyzer: SpeechAnalyzer
+    private let input: AsyncStream<AnalyzerInput>.Continuation
+    private var converter: AVAudioConverter?
+    private var format: AVAudioFormat?
+    private let source: AVAudioFormat
+    private var collected: Task<String, Never>?
+    private var pending: [AVAudioPCMBuffer] = []
+
+    /// Downloads the language's model if it isn't on the phone yet (needs a connection the first time).
+    static func prepare(locale: Locale) async {
+        let t = DictationTranscriber(locale: locale, preset: .shortDictation)
+        dlog("asset status \(await AssetInventory.status(forModules: [t]))")
+        do {
+            if let req = try await AssetInventory.assetInstallationRequest(supporting: [t]) { try await req.downloadAndInstall(); dlog("asset installed") }
+        } catch { dlog("asset error \(error)") }
+    }
+
+    init(locale: Locale, input source: AVAudioFormat) {
+        self.source = source
+        transcriber = DictationTranscriber(locale: locale, preset: .shortDictation)
+        analyzer = SpeechAnalyzer(modules: [transcriber])
+        let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream()
+        input = cont
+        let t = transcriber, a = analyzer
+        // The results stream ends after the last words; text it never marks final still counts.
+        collected = Task {
+            var done = "", latest = ""
+            do {
+                for try await r in t.results {
+                    let text = String(r.text.characters)
+                    if r.isFinal { done += text; latest = "" } else { latest = text }
+                }
+                SpeechModel.missing = false
+            } catch {
+                dlog("results error \(error)")
+                if (error as NSError).code == 4 { SpeechModel.missing = true }
+            }
+            return done + latest
+        }
+        Task { [weak self] in
+            await OnDevice.prepare(locale: locale)
+            let best = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t], considering: source)
+            dlog("best format \(String(describing: best))")
+            self?.setFormat(best)
+            // Start only once the model is in place; audio spoken meanwhile waits in the stream.
+            do { try await a.start(inputSequence: stream) } catch { dlog("start error \(error)") }
+        }
+    }
+
+    private let lock = NSLock()
+
+    private func setFormat(_ best: AVAudioFormat?) {
+        lock.lock(); defer { lock.unlock() }
+        // The recogniser takes 16-bit samples only; when it names no format, use 16 kHz mono 16-bit.
+        let f = best?.commonFormat == .pcmFormatInt16 ? best!
+            : AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: best?.sampleRate ?? 16_000, channels: 1, interleaved: true)!
+        format = f
+        converter = AVAudioConverter(from: source, to: f)
+        let waiting = pending
+        pending = []
+        waiting.forEach(push)
+    }
+
+    func feed(_ buffer: AVAudioPCMBuffer) {
+        lock.lock(); defer { lock.unlock() }
+        guard format != nil else { pending.append(copy(buffer)); return }
+        push(buffer)
+    }
+
+    private func push(_ buffer: AVAudioPCMBuffer) {
+        guard let conv = converter, let f = format else { return }
+        let cap = AVAudioFrameCount(Double(buffer.frameLength) * f.sampleRate / buffer.format.sampleRate) + 16
+        guard let out = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: cap) else { return }
+        var fed = false
+        conv.convert(to: out, error: nil) { _, status in
+            if fed { status.pointee = .noDataNow; return nil }
+            fed = true; status.pointee = .haveData; return buffer
+        }
+        if out.frameLength > 0 { input.yield(AnalyzerInput(buffer: out)) }
+    }
+
+    /// The tap reuses its buffers, so ones held for later are copied.
+    private func copy(_ b: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
+        let c = AVAudioPCMBuffer(pcmFormat: b.format, frameCapacity: b.frameLength)!
+        c.frameLength = b.frameLength
+        if let s = b.floatChannelData, let d = c.floatChannelData {
+            for ch in 0..<Int(b.format.channelCount) { d[ch].update(from: s[ch], count: Int(b.frameLength)) }
+        }
+        return c
+    }
+
+    func finish() async -> String {
+        // Give a format still being worked out a moment, so the first words aren't lost.
+        for _ in 0..<20 where format == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        input.finish()
+        // Never leave the keyboard waiting: whatever the recogniser has after a few seconds is the answer.
+        let a = analyzer, c = collected
+        return await withTaskGroup(of: String?.self) { group in
+            group.addTask {
+                try? await a.finalizeAndFinishThroughEndOfInput()
+                return await c?.value ?? ""
+            }
+            group.addTask { try? await Task.sleep(for: .seconds(8)); return nil }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            if first == nil { await a.cancelAndFinishNow() }
+            return first ?? ""
+        }
+    }
+}

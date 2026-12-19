@@ -9,14 +9,51 @@ import WidgetKit
 struct TurnwiseApp: App {
     @Environment(\.scenePhase) private var phase
 
-    init() { ListenBridge.shared.install() }
+    @StateObject private var banner = DictationBanner.shared
+
+    init() {
+        ListenBridge.shared.install()
+        DictationService.shared.install()
+    }
 
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea()
-                .onOpenURL { ListenBridge.shared.open($0) }
+                .onOpenURL { url in
+                    if url.host == "dictate" {
+                        banner.show()
+                        Task { await DictationService.shared.openSession() }
+                    } else {
+                        ListenBridge.shared.open(url)
+                    }
+                }
+                .overlay(alignment: .top) {
+                    if banner.visible {
+                        HStack(spacing: 12) {
+                            Image(systemName: "mic.fill").foregroundStyle(.green)
+                            Text("Dictation is on. Go back to your app with ‹ at the top left, then tap the mic.")
+                                .font(.subheadline).foregroundStyle(.white)
+                        }
+                        .padding(14)
+                        .background(Color(white: 0.14), in: RoundedRectangle(cornerRadius: 16))
+                        .padding(.horizontal, 16).padding(.top, 54)
+                        .onTapGesture { banner.visible = false }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
         }
         .onChange(of: phase) { _, p in if p == .active { ListenBridge.shared.runPending() } }
+    }
+}
+
+/// The note shown when the keyboard opens the app to start dictation.
+@MainActor
+final class DictationBanner: ObservableObject {
+    static let shared = DictationBanner()
+    @Published var visible = false
+    func show() {
+        withAnimation { visible = true }
+        Task { try? await Task.sleep(for: .seconds(8)); withAnimation { self.visible = false } }
     }
 }
 

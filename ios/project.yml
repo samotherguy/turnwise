@@ -23,6 +23,7 @@ targets:
       Release: Config.xcconfig
     dependencies:
       - target: TurnwiseWidget
+      - target: TurnwiseKeyboard
     entitlements:
       path: Turnwise/Turnwise.entitlements
       properties:
@@ -93,3 +94,34 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_EXTENSION
+  TurnwiseKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Keyboard
+      - Common/DictationShared.swift
+    configFiles:
+      Debug: KeyboardConfig.xcconfig
+      Release: KeyboardConfig.xcconfig
+    entitlements:
+      path: Keyboard/Keyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(APP_BUNDLE_ID)]
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Turnwise
+        TurnwiseAppGroup: group.$(APP_BUNDLE_ID)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-IN
+            RequestsOpenAccess: true
+    settings:
+      base:
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"

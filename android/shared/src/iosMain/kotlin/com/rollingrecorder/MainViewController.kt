@@ -144,7 +144,7 @@ fun MainViewController(turnwiseUrl: String, wakerUrl: String): UIViewController 
                             TAB_LISTEN -> ListenScreen(server, listenUi, preview, snackbar, pad, openNote = { push(Screen.NoteS(it)) })
                             TAB_RECORD -> RecordScreen(server, capture, snackbar, pad, openNote = { push(Screen.NoteS(it)) })
                             TAB_ASK -> ChatsScreen(null, server, snackbar, pad, back = null, openChat = { push(Screen.ChatS(it)) })
-                            TAB_SETTINGS -> ClientSettingsScreen(server, prefs, pad, onServerChanged = { PollCache.clear(); player.unload(); url = it })
+                            TAB_SETTINGS -> ClientSettingsScreen(server, prefs, pad, onServerChanged = { PollCache.clear(); player.unload(); url = it }, extra = { DictationPanel() })
                             else -> NotesScreen(server, prefs, pad, openNote = { push(Screen.NoteS(it)) })
                         }
                     }

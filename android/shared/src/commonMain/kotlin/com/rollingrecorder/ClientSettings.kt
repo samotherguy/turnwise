@@ -19,7 +19,10 @@ import androidx.compose.ui.unit.dp
 
 /** Settings for an app that is only a client to the server (iOS): where the server is, power, and the server's own settings. */
 @Composable
-fun ClientSettingsScreen(api: Backend, prefs: Prefs, padding: PaddingValues, onServerChanged: (String) -> Unit) {
+fun ClientSettingsScreen(
+    api: Backend, prefs: Prefs, padding: PaddingValues, onServerChanged: (String) -> Unit,
+    extra: (@Composable () -> Unit)? = null,
+) {
     var address by remember { mutableStateOf(prefs.turnwiseUrl) }
     var saved by remember { mutableStateOf(prefs.turnwiseUrl) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -39,6 +42,7 @@ fun ClientSettingsScreen(api: Backend, prefs: Prefs, padding: PaddingValues, onS
                 }) { Text("Use this address", color = Green) }
             }
         }
+        extra?.let { item { it() } }
         item { PowerPanel(prefs) }
         item { ServerPanels(api, reload = saved.hashCode()) }
     }

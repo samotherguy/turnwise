@@ -244,7 +244,17 @@ object IosListener {
 
     // --- The tap thread -------------------------------------------------------------------------
 
+    /**
+     * Also handed every microphone buffer while listening, on the audio thread. Dictation sets it so
+     * that it can share the running microphone instead of starting a second one.
+     */
+    var tap: ((AVAudioPCMBuffer) -> Unit)? = null
+
+    /** The microphone's format while listening, for a [tap]. */
+    val inputFormat: platform.AVFAudio.AVAudioFormat? get() = engine?.inputNode?.outputFormatForBus(0u)
+
     private fun onAudio(buffer: AVAudioPCMBuffer) {
+        tap?.invoke(buffer)
         lock.lock()
         try {
             val f = file ?: return
