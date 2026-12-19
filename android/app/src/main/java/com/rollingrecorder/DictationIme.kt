@@ -253,6 +253,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         capture = null; recog = null
         autoStop?.cancel()
         val pcm = c.stop()
+        Log.i(TAG, "audio: ${pcm.size / 32} ms")
         phase = Phase.WORKING
         workingSince = System.currentTimeMillis()
         val ctx = context()
@@ -415,7 +416,10 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
                 c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
                 c.outputStream.use { it.write(body.toByteArray()) }
                 val code = c.responseCode
-                if (code == 200) return JSONObject(c.inputStream.bufferedReader().readText()).optString("text").ifBlank { null }
+                if (code == 200) return JSONObject(c.inputStream.bufferedReader().readText()).let {
+                    Log.i(TAG, "server heard: ${it.optString("raw")}")
+                    it.optString("text").ifBlank { null }
+                }
                 Log.i(TAG, "server answered $code")
                 if (code != 503 || System.currentTimeMillis() + 1500 > until) return null
             } catch (e: IOException) {
