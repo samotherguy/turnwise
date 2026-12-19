@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The Turnwise keyboard: a mic button that dictates into any app, plus space, delete, return and the globe.
+/// The Turnwise keyboard: one "Tap to talk" button that dictates into any app, plus space, delete and return.
 /// A keyboard may not use the microphone, so the Turnwise app does the listening (Dictation.swift); the first
 /// tap of a session opens the app for a moment, after which you come back here and talk.
 final class KeyboardViewController: UIInputViewController {
@@ -20,7 +20,7 @@ final class KeyboardViewController: UIInputViewController {
             host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             host.view.topAnchor.constraint(equalTo: view.topAnchor),
             host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            host.view.heightAnchor.constraint(equalToConstant: 230),
+            host.view.heightAnchor.constraint(equalToConstant: 236),
         ])
         host.didMove(toParent: self)
         DictationShared.observe(DictationShared.stateNote) { [weak self] in self?.model.refresh() }
@@ -53,54 +53,65 @@ final class KeyboardViewController: UIInputViewController {
 final class KeyboardModel: ObservableObject {
     weak var controller: KeyboardViewController?
     @Published var phase: DictationShared.Phase = .idle
-    @Published var message = "Tap the mic to dictate"
+    /// A short line above the button: a hint, or what went wrong. Empty most of the time.
+    @Published var note = ""
+    @Published var level: Float = 0
     @Published var showsGlobe = true
     @Published var fullAccess = true
+    var sessionAlive: Bool { DictationShared.read().alive }
     private var lastInserted = DictationShared.read().id
     private var poll: Timer?
+    private let tick = UIImpactFeedbackGenerator(style: .light)
 
-    func micTapped() {
+    func talk() {
+        tick.impactOccurred()
         guard fullAccess else {
-            message = "Turn on Allow Full Access for Turnwise in Settings › General › Keyboard"
+            note = "Turn on Allow Full Access for Turnwise in Settings › General › Keyboard"
             return
         }
         let s = DictationShared.read()
         let stuck = (s.phase == .listening || s.phase == .working) && DictationShared.age() > 15
-        if !s.alive || stuck {
-            phase = .idle
-            message = "Opening Turnwise… then come back here"
-            controller?.openTurnwise()
-            return
-        }
-        switch phase {
-        case .listening:
-            phase = .working; message = "Transcribing…"
-            DictationShared.post(DictationShared.stopNote)
-        case .working:
-            break
-        default:
-            phase = .listening; message = "Listening… tap again when done"
-            DictationShared.post(DictationShared.startNote)
-            // If iOS closed Turnwise since the session began, nobody answers: open it again.
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(1.5))
-                if !DictationShared.read().alive {
-                    self.phase = .idle; self.message = "Opening Turnwise… then come back here"
-                    self.controller?.openTurnwise()
-                }
-            }
+        if !s.alive || stuck { return openApp() }
+        phase = .listening; note = ""; level = 0
+        DictationShared.post(DictationShared.startNote)
+        // If iOS closed Turnwise since the session began, nobody answers: open it again.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            if !DictationShared.read().alive { self.openApp() }
         }
         startPolling()
     }
 
-    /// The app's notification can be missed while the keyboard is busy, so it also looks every half second.
+    func done() {
+        guard phase == .listening else { return }
+        tick.impactOccurred()
+        phase = .working
+        DictationShared.post(DictationShared.stopNote)
+        startPolling()
+    }
+
+    func cancel() {
+        tick.impactOccurred()
+        DictationShared.post(DictationShared.cancelNote)
+        phase = .idle; note = ""; level = 0
+    }
+
+    private func openApp() {
+        phase = .idle
+        note = "Opening Turnwise. Come back with ‹ at the top left, then tap again"
+        controller?.openTurnwise()
+    }
+
+    /// The app's notification can be missed while the keyboard is busy, so it also looks 15 times a second
+    /// (which also moves the waveform).
     private func startPolling() {
         poll?.invalidate()
-        poll = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] t in
+        poll = Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { [weak self] t in
             Task { @MainActor in
                 guard let self else { return t.invalidate() }
+                if self.phase == .listening { self.level = DictationShared.readLevel() }
                 self.refresh()
-                if self.phase == .done || self.phase == .error || self.phase == .idle { t.invalidate() }
+                if self.phase != .listening && self.phase != .working { t.invalidate() }
             }
         }
     }
@@ -114,78 +125,242 @@ final class KeyboardModel: ObservableObject {
                 let before = proxy.documentContextBeforeInput ?? ""
                 let gap = before.isEmpty || before.hasSuffix(" ") || before.hasSuffix("\n") ? "" : " "
                 proxy.insertText(gap + s.text)
+                // Say where it came from only when it isn't the usual place.
+                note = s.detail.contains("unavailable") ? "Server didn't answer, so this phone transcribed it" : ""
             }
             lastInserted = max(lastInserted, s.id)
-            phase = .done; message = s.detail
+            phase = .idle
         case .error:
-            phase = .error; message = s.detail
+            if phase != .idle || insert { note = s.detail }
+            phase = .idle
         case .listening:
-            phase = .listening; message = "Listening… tap again when done"
+            if phase != .working { phase = .listening }
         case .working:
-            phase = .working; message = "Transcribing…"
+            phase = .working
         case .idle:
-            phase = .idle; message = s.alive ? "Ready. Tap the mic and talk" : "Tap the mic to dictate"
+            if phase == .working || phase == .listening { phase = .idle }
         }
     }
 
-    func key(_ k: String) {
-        guard let proxy = controller?.textDocumentProxy else { return }
-        if k == "delete" { proxy.deleteBackward() } else { proxy.insertText(k) }
+    func type(_ text: String) {
+        tick.impactOccurred(intensity: 0.5)
+        controller?.textDocumentProxy.insertText(text)
+    }
+
+    func deleteBackward() {
+        tick.impactOccurred(intensity: 0.5)
+        controller?.textDocumentProxy.deleteBackward()
     }
 }
 
+// MARK: Looks
+
 private let green = Color(red: 0.11, green: 0.73, blue: 0.33)
+/// The same key colours as Apple's keyboard, so it sits well in light and dark mode.
+private let keyFill = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.42, alpha: 1) : .white })
+private let specialFill = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.27, alpha: 1) : UIColor(red: 0.67, green: 0.69, blue: 0.73, alpha: 1) })
 
 struct KeyboardView: View {
     @ObservedObject var model: KeyboardModel
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text(model.message)
+        Group {
+            if model.phase == .listening || model.phase == .working { listening } else { idle }
+        }
+        .animation(.easeInOut(duration: 0.18), value: model.phase)
+    }
+
+    private var idle: some View {
+        VStack(spacing: 0) {
+            Text(model.note.isEmpty ? (model.sessionAlive ? " " : "Opens Turnwise once, then you talk here") : model.note)
                 .font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.top, 10)
-            Button(action: model.micTapped) {
-                ZStack {
-                    Circle().fill(model.phase == .listening ? Color.red : green).frame(width: 84, height: 84)
-                    if model.phase == .working {
-                        ProgressView().tint(.black).scaleEffect(1.4)
-                    } else {
-                        Image(systemName: model.phase == .listening ? "stop.fill" : "mic.fill")
-                            .font(.system(size: 34, weight: .semibold)).foregroundStyle(.black)
-                    }
+                .frame(maxWidth: .infinity, minHeight: 36).padding(.horizontal, 20).padding(.top, 10)
+            Spacer(minLength: 0)
+            HStack(spacing: 12) {
+            Cat(name: "ramona", pose: "sit")
+            Button(action: model.talk) {
+                HStack(spacing: 10) {
+                    Image(systemName: "waveform").font(.system(size: 19, weight: .semibold)).foregroundStyle(green)
+                    Text("Tap to talk").font(.system(size: 18, weight: .semibold))
                 }
+                .foregroundStyle(Color(.systemBackground))
+                .frame(width: 196, height: 58)
+                .background(Color.primary, in: Capsule())
+                .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(model.phase == .listening ? "Stop dictating" : "Dictate")
-            HStack(spacing: 8) {
+            .buttonStyle(Pressable())
+            .accessibilityLabel("Dictate")
+            Cat(name: "frito", pose: "sit")
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
                 if model.showsGlobe {
-                    KeyButton(system: "globe", label: "Next keyboard") { model.controller?.advanceToNextInputMode() }
+                    Key(fill: specialFill, label: "Next keyboard", action: { model.controller?.advanceToNextInputMode() }) {
+                        Image(systemName: "globe")
+                    }.frame(width: 50)
                 }
-                KeyButton(text: "space", label: "Space") { model.key(" ") }
-                KeyButton(system: "delete.left", label: "Delete") { model.key("delete") }
-                KeyButton(system: "return", label: "Return") { model.key("\n") }
+                Key(fill: keyFill, label: "Space", action: { model.type(" ") }) { Text("space") }
+                RepeatKey(label: "Delete", action: model.deleteBackward) { Image(systemName: "delete.left") }.frame(width: 50)
+                Key(fill: specialFill, label: "Return", action: { model.type("\n") }) { Image(systemName: "return") }.frame(width: 88)
             }
-            .padding(.horizontal, 6).padding(.bottom, 6)
+            .padding(.horizontal, 4).padding(.bottom, 6)
+        }
+    }
+
+    private var listening: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button(action: model.cancel) {
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
+                        .frame(width: 40, height: 40).background(keyFill, in: Circle())
+                        .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+                }
+                .buttonStyle(Pressable()).accessibilityLabel("Cancel")
+                Spacer()
+                Button(action: model.done) {
+                    ZStack {
+                        Circle().fill(Color.primary)
+                        if model.phase == .working {
+                            ProgressView().tint(Color(.systemBackground))
+                        } else {
+                            Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Color(.systemBackground))
+                        }
+                    }
+                    .frame(width: 40, height: 40)
+                }
+                .buttonStyle(Pressable()).accessibilityLabel("Done")
+            }
+            .padding(.horizontal, 14).padding(.top, 12)
+            Spacer(minLength: 0)
+            HStack(alignment: .bottom, spacing: 18) {
+            Cat(name: "ramona", pose: model.phase == .working ? "think" : "alert")
+            Button(action: model.done) {
+                VStack(spacing: 14) {
+                    Waveform(level: model.level, working: model.phase == .working)
+                        .frame(width: 150, height: 56)
+                    Text(model.phase == .working ? "Writing it down" : "Listening")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityLabel("Done")
+            Cat(name: "frito", pose: model.phase == .working ? "think" : "alert")
+            }
+            Spacer(minLength: 0)
+            Spacer(minLength: 0)
         }
     }
 }
 
-struct KeyButton: View {
-    var system: String? = nil
-    var text: String? = nil
+/// Ramona and Frito, the same renders as in the app, blinking now and then.
+struct Cat: View {
+    let name: String
+    let pose: String
+    @State private var blinking = false
+
+    var body: some View {
+        let file = "\(name)_\(pose)\(blinking ? "_blink" : "")"
+        Group {
+            if let image = UIImage(named: file) ?? UIImage(named: "\(name)_\(pose)") {
+                Image(uiImage: image).resizable().scaledToFit()
+            }
+        }
+        .frame(width: 52, height: 80)
+        .accessibilityHidden(true)
+        .task(id: pose) {
+            // Each cat keeps its own rhythm, so they don't blink together.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Double.random(in: 2.5...6)))
+                blinking = true
+                try? await Task.sleep(for: .milliseconds(160))
+                blinking = false
+            }
+        }
+    }
+}
+
+/// Bars that move with the voice; while transcribing they settle into a slow ripple.
+struct Waveform: View {
+    let level: Float
+    let working: Bool
+    private let shape: [CGFloat] = [0.35, 0.55, 0.8, 0.5, 0.95, 0.65, 1.0, 0.7, 0.9, 0.55, 0.75, 0.45, 0.3]
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .center, spacing: 5) {
+                ForEach(shape.indices, id: \.self) { i in
+                    let wobble = CGFloat(0.5 + 0.5 * sin(t * 7 + Double(i) * 0.9))
+                    let ripple = CGFloat(0.5 + 0.5 * sin(t * 3 - Double(i) * 0.6))
+                    let h = working ? 0.18 + 0.3 * ripple * shape[i]
+                        : 0.1 + shape[i] * (0.15 + 0.85 * CGFloat(level)) * (0.75 + 0.25 * wobble)
+                    Capsule()
+                        .fill(working ? Color.secondary : green)
+                        .frame(width: 5, height: max(5, 56 * min(1, h)))
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .animation(.easeOut(duration: 0.08), value: level)
+    }
+}
+
+struct Pressable: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+struct Key<Label: View>: View {
+    let fill: Color
     let label: String
     let action: () -> Void
+    @ViewBuilder let content: () -> Label
 
     var body: some View {
         Button(action: action) {
-            Group {
-                if let system { Image(systemName: system) } else { Text(text ?? "") }
-            }
-            .font(.body).foregroundStyle(.primary)
-            .frame(maxWidth: text == nil ? 56 : .infinity, minHeight: 44)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+            content()
+                .font(.system(size: 17)).foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .shadow(color: .black.opacity(0.25), radius: 0, y: 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Pressable())
         .accessibilityLabel(label)
+    }
+}
+
+/// Delete: once on touch, then again and again, faster, while held.
+struct RepeatKey<Label: View>: View {
+    let label: String
+    let action: () -> Void
+    @ViewBuilder let content: () -> Label
+    @State private var timer: Timer?
+    @State private var down = false
+
+    var body: some View {
+        content()
+            .font(.system(size: 17)).foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(down ? keyFill : specialFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .shadow(color: .black.opacity(0.25), radius: 0, y: 1)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard !down else { return }
+                    down = true
+                    action()
+                    var count = 0
+                    timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+                        count += 1
+                        if count > 4 { MainActor.assumeIsolated { action() } }
+                    }
+                }
+                .onEnded { _ in down = false; timer?.invalidate(); timer = nil })
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
     }
 }

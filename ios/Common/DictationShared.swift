@@ -10,6 +10,7 @@ enum DictationShared {
     static let startNote = "com.rollingrecorder.turnwise.dictate.start"
     static let stopNote = "com.rollingrecorder.turnwise.dictate.stop"
     static let stateNote = "com.rollingrecorder.turnwise.dictate.state"
+    static let cancelNote = "com.rollingrecorder.turnwise.dictate.cancel"
     static let openURL = URL(string: "turnwise://dictate")!
 
     enum Phase: String, Codable { case idle, listening, working, done, error }
@@ -30,6 +31,22 @@ enum DictationShared {
 
     private static var file: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("dictation.json")
+    }
+
+    private static var levelFile: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("dictation-level")
+    }
+
+    /// How loud the microphone is right now, 0 to 1, for the keyboard's waveform. Written about 15 times a second.
+    static func writeLevel(_ level: Float) {
+        guard let f = levelFile else { return }
+        var v = level
+        try? Data(bytes: &v, count: 4).write(to: f)
+    }
+
+    static func readLevel() -> Float {
+        guard let f = levelFile, let d = try? Data(contentsOf: f), d.count == 4 else { return 0 }
+        return d.withUnsafeBytes { $0.load(as: Float.self) }
     }
 
     static func read() -> State {

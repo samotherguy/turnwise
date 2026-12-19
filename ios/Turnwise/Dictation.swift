@@ -26,6 +26,7 @@ final class DictationService {
         DictationShared.write(state)
         DictationShared.observe(DictationShared.startNote) { [weak self] in self?.startUtterance() }
         DictationShared.observe(DictationShared.stopNote) { [weak self] in Task { await self?.stopUtterance() } }
+        DictationShared.observe(DictationShared.cancelNote) { [weak self] in self?.cancelUtterance() }
     }
 
     // MARK: Session
@@ -136,6 +137,16 @@ final class DictationService {
         DictationShared.write(state)
     }
 
+    /// The keyboard's ✕: throw the recording away.
+    private func cancelUtterance() {
+        guard state.phase == .listening || state.phase == .working else { return }
+        _ = capture.end()
+        DictationShared.writeLevel(0)
+        state.phase = .idle
+        state.detail = ""
+        DictationShared.write(state)
+    }
+
     private func fail(_ message: String) {
         state.phase = .error
         state.detail = message
@@ -205,6 +216,7 @@ final class Capture: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard active else { return }
         if #available(iOS 26, *) { (device as? OnDevice)?.feed(buffer) }
+        shareLevel(buffer)
         guard let conv = toWav else { return }
         let cap = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / buffer.format.sampleRate) + 16
         guard let out = AVAudioPCMBuffer(pcmFormat: wavFormat, frameCapacity: cap) else { return }
@@ -216,10 +228,24 @@ final class Capture: @unchecked Sendable {
         if let p = out.int16ChannelData { pcm.append(Data(bytes: p[0], count: Int(out.frameLength) * 2)) }
     }
 
+    private var lastLevel = Date.distantPast
+
+    /// Loudness for the keyboard's waveform, at most 15 times a second.
+    private func shareLevel(_ buffer: AVAudioPCMBuffer) {
+        guard Date().timeIntervalSince(lastLevel) > 1.0 / 15, let ch = buffer.floatChannelData, buffer.frameLength > 0 else { return }
+        lastLevel = Date()
+        let n = Int(buffer.frameLength)
+        var sum: Float = 0
+        for i in 0..<n { sum += ch[0][i] * ch[0][i] }
+        let db = 20 * log10(max(sqrt(sum / Float(n)), 1e-6))
+        DictationShared.writeLevel(min(1, max(0, (db + 62) / 38)))
+    }
+
     /// Stops collecting. Returns the WAV for the server, and a way to get the on-device text.
     func end() -> (Data?, () async -> String) {
         lock.lock(); defer { lock.unlock() }
         active = false
+        DictationShared.writeLevel(0)
         let wav = pcm.isEmpty ? nil : Self.wav(pcm)
         let d = device
         device = nil
