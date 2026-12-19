@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0F7D7BF9C3E9138944E3684C /* TurnwiseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45EB615FD085419932D1B469 /* TurnwiseApp.swift */; };
+		8C8C2A870570052293847792 /* cats in Resources */ = {isa = PBXBuildFile; fileRef = BEFA23F6E602E6CE9F64C97B /* cats */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -15,6 +16,7 @@
 		45EB615FD085419932D1B469 /* TurnwiseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurnwiseApp.swift; sourceTree = "<group>"; };
 		7DA0F916AC4DF71519FF2731 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B4253B2B0382648A6A3AD23D /* Turnwise.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Turnwise.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BEFA23F6E602E6CE9F64C97B /* cats */ = {isa = PBXFileReference; lastKnownFileType = folder; name = cats; path = ../android/app/src/main/assets/cats; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -39,6 +41,7 @@
 		43345BCC840A0CDAB31AA2EB = {
 			isa = PBXGroup;
 			children = (
+				BEFA23F6E602E6CE9F64C97B /* cats */,
 				29ECFA35EB6ADBABCB16B348 /* ios */,
 				2B23CB8BEE1D8A4CAC1773C5 /* Turnwise */,
 				6A397D4CA8CBA26C4293CAC4 /* Products */,
@@ -62,6 +65,7 @@
 			buildPhases = (
 				5F678CEA45C85541C6829554 /* Build shared Kotlin framework */,
 				9858CAA6247C9151573D0913 /* Sources */,
+				45BB224A0A83A1D1747186E6 /* Resources */,
 				414EE5CE40EEE55941468902 /* Addresses from android/local.properties */,
 			);
 			buildRules = (
@@ -108,6 +112,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		45BB224A0A83A1D1747186E6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8C8C2A870570052293847792 /* cats in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		414EE5CE40EEE55941468902 /* Addresses from android/local.properties */ = {

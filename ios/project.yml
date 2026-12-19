@@ -11,7 +11,12 @@ targets:
   Turnwise:
     type: application
     platform: iOS
-    sources: [Turnwise]
+    sources:
+      - Turnwise
+      # The cat renders, shared with the Android app (android/cats/README.md).
+      - path: ../android/app/src/main/assets/cats
+        type: folder
+        buildPhase: resources
     configFiles:
       Debug: Config.xcconfig
       Release: Config.xcconfig
