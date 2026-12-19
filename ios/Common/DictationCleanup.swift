@@ -43,10 +43,32 @@ enum DictationCleanup {
         return t
     }
 
-    /// Your words, spelt and capitalised your way, also when the recogniser split them ("turn wise" → "Turnwise").
+    /// A word list line "wrong -> right" (or "wrong → right") is a fix; anything else is a word to spell your way.
+    private static let arrow = #"\s*(->|→|=>)\s*"#
+
+    private static func halves(_ line: String) -> [String] {
+        guard let r = line.range(of: arrow, options: .regularExpression) else { return [line] }
+        return [String(line[..<r.lowerBound]), String(line[r.upperBound...])]
+    }
+
+    /// The words to spell your way, without the fixes' wrong halves: what a language model should be told.
+    static func targets(_ words: [String]) -> [String] {
+        words.map { halves($0).last!.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// Your words, spelt and capitalised your way, also when the recogniser split them ("turn wise" → "Turnwise"),
+    /// and your fixes: "kubernetties -> Kubernetes" replaces the first with the second wherever it is heard.
+    /// Same rules as the shared Kotlin copy (android/shared/.../DictationCleanup.kt).
     static func spell(_ text: String, words: [String]) -> String {
         var t = text
-        for w in words.map({ $0.trimmingCharacters(in: .whitespaces) }) where w.count > 1 {
+        for line in words {
+            let h = halves(line).map { $0.trimmingCharacters(in: .whitespaces) }
+            if h.count == 2, !h[0].isEmpty, !h[1].isEmpty {
+                let pattern = "(?i)(?<![\\w])" + NSRegularExpression.escapedPattern(for: h[0]) + "(?![\\w])"
+                t = t.replacingOccurrences(of: pattern, with: NSRegularExpression.escapedTemplate(for: h[1]), options: .regularExpression)
+            }
+        }
+        for w in targets(words) where w.count > 1 {
             let letters = w.filter { !$0.isWhitespace }
             let loose = letters.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: #"[\s-]?"#)
             let pattern = "(?i)(?<![\\w])" + (letters.count >= 5 ? loose : NSRegularExpression.escapedPattern(for: w)) + "(?![\\w])"
@@ -126,7 +148,7 @@ enum DictationCleanup {
         Speech: kal ki meeting cancel ho gayi hai so let's do it on monday
         Text: Kal ki meeting cancel ho gayi hai, so let's do it on Monday.
 
-        The text goes into a \(context.field) field.\(words.isEmpty ? "" : " If the speaker says any of these words, spell them exactly so; otherwise ignore them: \(words.joined(separator: ", ")).")
+        The text goes into a \(context.field) field.\(targets(words).isEmpty ? "" : " If the speaker says any of these words, spell them exactly so; otherwise ignore them: \(targets(words).joined(separator: ", ")).")
         \(context.before.isEmpty ? "" : "The text continues after this, which you must not repeat: \"\(context.before.suffix(300))\"")
         """
     }

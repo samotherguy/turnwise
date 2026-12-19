@@ -233,7 +233,8 @@ final class DictationService {
         text("style", style)
         text("field", context.field)
         if !context.before.isEmpty { text("before", context.before) }
-        if !words.isEmpty { text("words", words.joined(separator: "\n")) }
+        let targets = DictationCleanup.targets(words)
+        if !targets.isEmpty { text("words", targets.joined(separator: "\n")) }
         field("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
         body.append(wav)
         field("\r\n--\(boundary)--\r\n")
