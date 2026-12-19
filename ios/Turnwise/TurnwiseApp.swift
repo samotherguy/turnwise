@@ -1,3 +1,4 @@
+import ActivityKit
 import Shared
 import SwiftUI
 import WidgetKit
@@ -26,6 +27,7 @@ final class ListenBridge {
 
     func install() {
         ListenCommands.shared.onState = { [weak self] on in self?.publish(on.boolValue) }
+        ListenCommands.shared.startWatching()
         // Stop from the widget while the app listens in the background.
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(), nil,
@@ -40,6 +42,31 @@ final class ListenBridge {
         if url.path == "/stop" { ListenCommands.shared.stop() }
     }
 
+    /// Start from the widget or control: iOS runs this inside the app, often in the background.
+    /// The Live Activity goes up first, because iOS expects it whenever recording starts this way.
+    @MainActor func startFromIntent() async {
+        // Tell the widget at once: iOS redraws it as soon as the tap is handled.
+        ListenShared.listening = true
+        showActivity()
+        ListenCommands.shared.start()
+        for _ in 0..<40 where !ListenCommands.shared.recording {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        publish(ListenCommands.shared.listening)
+    }
+
+    /// Stop from the widget, control or Lock Screen. The banner is taken down before returning, because
+    /// iOS suspends the app as soon as the microphone stops and a later Task would never run.
+    @MainActor func stopFromIntent() async {
+        ListenShared.listening = false
+        ListenCommands.shared.stop()
+        for activity in Activity<ListenActivityAttributes>.activities {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        ControlCenter.shared.reloadAllControls()
+    }
+
     func runPending() {
         guard let cmd = defaults?.string(forKey: ListenShared.commandKey) else { return }
         defaults?.removeObject(forKey: ListenShared.commandKey)
@@ -47,9 +74,23 @@ final class ListenBridge {
     }
 
     private func publish(_ on: Bool) {
-        defaults?.set(on, forKey: ListenShared.listeningKey)
+        ListenShared.listening = on
+        if on { showActivity() } else { endActivity() }
         WidgetCenter.shared.reloadAllTimelines()
         ControlCenter.shared.reloadAllControls()
+    }
+
+    private func showActivity() {
+        guard Activity<ListenActivityAttributes>.activities.isEmpty,
+              ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let state = ListenActivityAttributes.ContentState(since: .now)
+        _ = try? Activity.request(attributes: ListenActivityAttributes(), content: .init(state: state, staleDate: nil))
+    }
+
+    private func endActivity() {
+        for activity in Activity<ListenActivityAttributes>.activities {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
     }
 }
 

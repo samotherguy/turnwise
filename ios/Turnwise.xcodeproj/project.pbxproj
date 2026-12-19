@@ -8,9 +8,11 @@
 
 /* Begin PBXBuildFile section */
 		0F7D7BF9C3E9138944E3684C /* TurnwiseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45EB615FD085419932D1B469 /* TurnwiseApp.swift */; };
+		28F466F3339403F0E15EE75E /* ListenActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7043BCDA917F7B79662E2A32 /* ListenActivity.swift */; };
 		4A14E2294B2351321EC506A1 /* ListenWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46299D8277481BD8D341304 /* ListenWidget.swift */; };
 		4F1897E63CCF1F2E447EE613 /* ListenShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1F3886349E597331449072 /* ListenShared.swift */; };
 		8C8C2A870570052293847792 /* cats in Resources */ = {isa = PBXBuildFile; fileRef = BEFA23F6E602E6CE9F64C97B /* cats */; };
+		8E83983C205B0225EE8C1226 /* ListenActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7043BCDA917F7B79662E2A32 /* ListenActivity.swift */; };
 		C7CDC7955C20E1FC1D3209CF /* ListenShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1F3886349E597331449072 /* ListenShared.swift */; };
 		D8CB875ADBA46BBF0B6825D9 /* TurnwiseWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -43,6 +45,7 @@
 		217AD16C71FDC38659BFF8DD /* Turnwise.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Turnwise.entitlements; sourceTree = "<group>"; };
 		2A1473C8A9CF4164D4A33614 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 		45EB615FD085419932D1B469 /* TurnwiseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurnwiseApp.swift; sourceTree = "<group>"; };
+		7043BCDA917F7B79662E2A32 /* ListenActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenActivity.swift; sourceTree = "<group>"; };
 		7DA0F916AC4DF71519FF2731 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		9D6A4A8C8A8D72101C1F826B /* WidgetConfig.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WidgetConfig.xcconfig; sourceTree = "<group>"; };
 		B4253B2B0382648A6A3AD23D /* Turnwise.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Turnwise.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -90,6 +93,7 @@
 		4F70EA4C9A34D41D1B22029C /* Common */ = {
 			isa = PBXGroup;
 			children = (
+				7043BCDA917F7B79662E2A32 /* ListenActivity.swift */,
 				FC1F3886349E597331449072 /* ListenShared.swift */,
 			);
 			path = Common;
@@ -252,6 +256,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				28F466F3339403F0E15EE75E /* ListenActivity.swift in Sources */,
 				4F1897E63CCF1F2E447EE613 /* ListenShared.swift in Sources */,
 				4A14E2294B2351321EC506A1 /* ListenWidget.swift in Sources */,
 			);
@@ -261,6 +266,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8E83983C205B0225EE8C1226 /* ListenActivity.swift in Sources */,
 				C7CDC7955C20E1FC1D3209CF /* ListenShared.swift in Sources */,
 				0F7D7BF9C3E9138944E3684C /* TurnwiseApp.swift in Sources */,
 			);
@@ -460,6 +466,7 @@
 				);
 				MARKETING_VERSION = 0.1;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
@@ -478,6 +485,7 @@
 				);
 				MARKETING_VERSION = 0.1;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;

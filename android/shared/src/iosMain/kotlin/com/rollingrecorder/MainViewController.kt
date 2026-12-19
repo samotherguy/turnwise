@@ -82,7 +82,6 @@ fun MainViewController(turnwiseUrl: String, wakerUrl: String): UIViewController 
     val listenUi = remember { ListenUi() }
     // Listening was on when the app last ran: iOS cannot restart it by itself, so opening the app does.
     LaunchedEffect(Unit) { IosListener.resumeIfWanted() }
-    LaunchedEffect(Unit) { ListenCommands.watch() }
     val snackbar = remember { SnackbarHostState() }
     val stack = remember { mutableStateListOf<Screen>() }
     var tab by remember { mutableIntStateOf(TAB_NOTES) }

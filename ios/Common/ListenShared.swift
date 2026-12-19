@@ -10,7 +10,16 @@ enum ListenShared {
     static let startURL = URL(string: "turnwise://listen/start")!
     static let stopURL = URL(string: "turnwise://listen/stop")!
 
-    static var listening: Bool { UserDefaults(suiteName: group)?.bool(forKey: listeningKey) ?? false }
+    /// Whether the listener is on, kept as a one-byte file in the App Group folder. Not UserDefaults:
+    /// the widget extension stays alive between redraws and kept reading its own stale copy.
+    static var listening: Bool {
+        get { (try? Data(contentsOf: listeningFile))?.first == UInt8(ascii: "1") }
+        set { try? Data([UInt8(ascii: newValue ? "1" : "0")]).write(to: listeningFile, options: .atomic) }
+    }
+
+    private static var listeningFile: URL {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)!.appendingPathComponent("listening")
+    }
 
     /// Leaves a start request for the app to pick up when it next comes to the front.
     static func requestStart() {
@@ -21,7 +30,7 @@ enum ListenShared {
     static func requestStop() {
         let d = UserDefaults(suiteName: group)
         d?.set("stop", forKey: commandKey)
-        d?.set(false, forKey: listeningKey)
+        listening = false
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(notification as CFString), nil, nil, true)
     }
 }

@@ -35,6 +35,8 @@
 	<string>1</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Turnwise records meetings on this phone and sends them to your Turnwise server to transcribe.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>TurnwiseAppGroup</key>
 	<string>group.$(APP_BUNDLE_ID)</string>
 	<key>UIBackgroundModes</key>

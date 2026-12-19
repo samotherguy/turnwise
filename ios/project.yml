@@ -39,6 +39,7 @@ targets:
         UIUserInterfaceStyle: Dark
         NSMicrophoneUsageDescription: Turnwise records meetings on this phone and sends them to your Turnwise server to transcribe.
         UIBackgroundModes: [audio]
+        NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CADisableMinimumFrameDurationOnPhone: true
     settings:
@@ -91,3 +92,4 @@ targets:
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_EXTENSION
