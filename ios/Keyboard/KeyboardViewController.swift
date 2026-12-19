@@ -60,7 +60,8 @@ final class KeyboardModel: ObservableObject {
     @Published var live = ""
     @Published var showsGlobe = true
     @Published var fullAccess = true
-    var sessionAlive: Bool { DictationShared.read().alive }
+    /// Whether the app is holding the microphone for us, refreshed by the poll.
+    @Published var sessionAlive = DictationShared.read().alive
     private var lastInserted = DictationShared.read().id
     private var poll: Timer?
     private let tick = UIImpactFeedbackGenerator(style: .light)
@@ -91,6 +92,14 @@ final class KeyboardModel: ObservableObject {
         DictationShared.writeContext(context())
         DictationShared.post(DictationShared.stopNote)
         startPolling()
+    }
+
+    /// Switches the microphone off until the next time the keyboard opens Turnwise.
+    func endSession() {
+        tick.impactOccurred()
+        DictationShared.post(DictationShared.endNote)
+        sessionAlive = false
+        note = "Microphone off"
     }
 
     func cancel() {
@@ -145,6 +154,7 @@ final class KeyboardModel: ObservableObject {
     func refresh(insert: Bool = true) {
         var s = DictationShared.read()
         if (s.phase == .listening || s.phase == .working) && DictationShared.age() > 15 { s.phase = .idle; s.aliveUntil = 0 }
+        if s.alive != sessionAlive { sessionAlive = s.alive }
         switch s.phase {
         case .done:
             if insert, s.id > lastInserted, let proxy = controller?.textDocumentProxy {
@@ -199,9 +209,25 @@ struct KeyboardView: View {
     private var idle: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top) {
-                Text(model.note.isEmpty ? (model.sessionAlive ? " " : "Opens Turnwise once, then you talk here") : model.note)
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
-                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                Group {
+                    if model.note.isEmpty && model.sessionAlive {
+                        // The session is on: say so, with a way to switch the microphone off.
+                        Button(action: model.endSession) {
+                            HStack(spacing: 6) {
+                                Circle().fill(Color.orange).frame(width: 7, height: 7)
+                                Text("Mic ready")
+                                Text("End").fontWeight(.semibold).foregroundStyle(.primary)
+                                    .padding(.horizontal, 10).padding(.vertical, 4)
+                                    .background(Color(.systemBackground), in: Capsule())
+                            }
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("End dictation session")
+                    } else {
+                        Text(model.note.isEmpty ? "Opens Turnwise once, then you talk here" : model.note).lineLimit(2)
+                    }
+                }
+                .font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                 RoundKey(label: "Delete", repeats: true, action: model.deleteBackward) { Image(systemName: "delete.left") }
                 RoundKey(label: "Return", action: { model.type("\n") }) { Image(systemName: "return") }
             }

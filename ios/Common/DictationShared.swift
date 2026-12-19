@@ -11,6 +11,8 @@ enum DictationShared {
     static let stopNote = "com.rollingrecorder.turnwise.dictate.stop"
     static let stateNote = "com.rollingrecorder.turnwise.dictate.state"
     static let cancelNote = "com.rollingrecorder.turnwise.dictate.cancel"
+    /// Ends the session: the microphone goes off until the keyboard opens Turnwise again.
+    static let endNote = "com.rollingrecorder.turnwise.dictate.end"
     static let openURL = URL(string: "turnwise://dictate")!
 
     enum Phase: String, Codable { case idle, listening, working, done, error }

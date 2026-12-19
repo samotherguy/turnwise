@@ -15,7 +15,12 @@ import FoundationModels
 final class DictationService {
     static let shared = DictationService()
 
-    private static let sessionSeconds: Double = 300
+    /// How long the microphone stays ready after you last dictate, from Settings: 5 or 60 minutes, or 0 for
+    /// until you end it (stored as 30 days; iOS may still close the app before then).
+    private static var sessionSeconds: Double {
+        let minutes = Int(DictationSettings.shared.sessionMinutes)
+        return minutes > 0 ? Double(minutes) * 60 : 30 * 24 * 3600
+    }
     private static let serverTimeout: TimeInterval = 6
 
     private var engine: AVAudioEngine?
@@ -30,6 +35,7 @@ final class DictationService {
         DictationShared.observe(DictationShared.startNote) { [weak self] in self?.startUtterance() }
         DictationShared.observe(DictationShared.stopNote) { [weak self] in Task { await self?.stopUtterance() } }
         DictationShared.observe(DictationShared.cancelNote) { [weak self] in self?.cancelUtterance() }
+        DictationShared.observe(DictationShared.endNote) { [weak self] in self?.endSession() }
         // Settings says whether the smart clean-up can run on this phone.
         var smart = false
         if #available(iOS 26, *) { smart = SystemLanguageModel.default.availability == .available }
@@ -69,6 +75,14 @@ final class DictationService {
             guard !Task.isCancelled else { return }
             self?.closeSession()
         }
+    }
+
+    /// The keyboard's End button: stop now, even mid-utterance.
+    func endSession() {
+        if state.phase == .listening || state.phase == .working { _ = capture.end(); DictationShared.writeLive("") }
+        expiry?.cancel()
+        state.phase = .idle
+        closeSession()
     }
 
     private func closeSession() {
