@@ -1,5 +1,6 @@
 package com.rollingrecorder
 
+import androidx.compose.ui.unit.dp
 import platform.Foundation.NSUserDefaults
 
 /** Where dictation from the Turnwise keyboard is transcribed, read by the Swift side (Dictation.swift). */
@@ -26,6 +27,16 @@ object DictationSettings : DictationPrefs {
         get() = d.stringForKey("dictation_words") ?: ""
         set(v) = d.setObject(v, "dictation_words")
 
+    /** Spoken shortcuts: "my calendar link = https://…". */
+    override var snippetsText: String
+        get() = d.stringForKey("dictation_snippets") ?: ""
+        set(v) = d.setObject(v, "dictation_snippets")
+
+    /** The last dictations, kept only on this phone. */
+    override var historyText: String
+        get() = d.stringForKey("dictation_history") ?: ""
+        set(v) = d.setObject(v, "dictation_history")
+
     override val words: List<String> get() = wordsText.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
 
     /** How long the microphone stays ready after you last dictate: 5, 60, or 0 for until you end it. */
@@ -40,9 +51,14 @@ object DictationSettings : DictationPrefs {
 
 /** The iPhone's dictation settings panel. */
 @androidx.compose.runtime.Composable
-fun DictationPanel() = DictationPanel(
-    DictationSettings, sessions = true,
+fun DictationPanel() = androidx.compose.foundation.layout.Column(
+    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+) {
+    DictationPanel(
+    DictationSettings, sessions = true, snippets = true,
     setup = "To use it: Settings › General › Keyboard › Keyboards › Add New Keyboard › Turnwise, then turn on Allow Full Access " +
         "so the keyboard can talk to this app.",
     noSmart = " This phone can't run Apple's language model, so here only the basic clean-up applies; the Server setting does all of it.",
-)
+    )
+    RecentDictations(DictationSettings)
+}

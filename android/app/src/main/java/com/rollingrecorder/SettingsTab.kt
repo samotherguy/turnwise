@@ -1,7 +1,6 @@
 package com.rollingrecorder
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -193,28 +192,3 @@ private fun CallsPanel() {
 }
 
 
-/** The last dictations from the keyboard, newest first; tap one to copy it. */
-@Composable
-private fun RecentDictations(settings: Settings) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var items by remember { mutableStateOf(settings.dictationHistory) }
-    var copied by remember { mutableStateOf(-1) }
-    if (items.isEmpty()) return
-    Panel {
-        SectionTitle("Recent dictations")
-        Text("Tap one to copy it. Kept only on this phone.", style = MaterialTheme.typography.bodySmall)
-        items.forEachIndexed { i, text ->
-            Text(
-                if (copied == i) "Copied" else text,
-                style = MaterialTheme.typography.bodyMedium, maxLines = 3,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().clickable {
-                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Dictation", text))
-                    copied = i
-                },
-            )
-        }
-        TextButton(onClick = { settings.dictationHistory = emptyList(); items = emptyList() }) { Text("Clear") }
-    }
-}

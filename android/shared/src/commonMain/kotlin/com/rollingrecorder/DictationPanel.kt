@@ -1,5 +1,6 @@
 package com.rollingrecorder
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,8 +28,12 @@ interface DictationPrefs {
     val words: List<String> get() = wordsText.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
     /** Spoken shortcuts, one per line: "my calendar link = https://…". Saying the first part types the second. */
     var snippetsText: String
-        get() = ""
-        set(_) {}
+    /** The last dictations, newest first, separated by U+001E; kept only on this phone. */
+    var historyText: String
+    val history: List<String> get() = historyText.split('\u001E').filter { it.isNotEmpty() }
+    fun rememberDictation(text: String) {
+        historyText = (listOf(text) + history.filter { it != text }).take(15).joinToString("\u001E")
+    }
     /** iPhone only: how long the microphone stays ready after the last dictation (5, 60, or 0 for until ended). */
     var sessionMinutes: Int
     /** Whether this phone runs a language model for the full clean-up itself. */
@@ -111,5 +116,30 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
             style = MaterialTheme.typography.bodySmall,
         )
         Text(setup, style = MaterialTheme.typography.bodySmall, color = Mist)
+    }
+}
+
+/** The last dictations from the keyboard, newest first; tap one to copy it. Shown only once there are some. */
+@Composable
+fun RecentDictations(prefs: DictationPrefs) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var items by remember { mutableStateOf(prefs.history) }
+    var copied by remember { mutableStateOf(-1) }
+    if (items.isEmpty()) return
+    Panel {
+        SectionTitle("Recent dictations")
+        Text("Tap one to copy it. Kept only on this phone.", style = MaterialTheme.typography.bodySmall)
+        items.forEachIndexed { i, text ->
+            Text(
+                if (copied == i) "Copied" else text,
+                style = MaterialTheme.typography.bodyMedium, maxLines = 3,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().clickable {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                    copied = i
+                },
+            )
+        }
+        androidx.compose.material3.TextButton(onClick = { prefs.historyText = ""; items = emptyList() }) { Text("Clear") }
     }
 }

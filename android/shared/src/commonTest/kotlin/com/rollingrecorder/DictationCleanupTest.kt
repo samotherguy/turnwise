@@ -27,4 +27,7 @@ class DictationCleanupTest {
     @Test fun snippetAlone() = assertEquals("https://cal.example/me?x=1", DictationCleanup.expand("My calendar link.", snip))
     @Test fun snippetInside() = assertEquals("Book here: https://cal.example/me?x=1", DictationCleanup.expand("Book here: my calendar link.", snip))
     @Test fun noSnippets() = assertEquals("Hello.", DictationCleanup.expand("Hello.", ""))
+    @Test fun plausibleKeepsMost() = kotlin.test.assertTrue(DictationCleanup.plausible("Can we meet at 5 to go over the contract?", "um can we meet at four no five to go over the contract"))
+    @Test fun plausibleRejectsAnswers() = kotlin.test.assertFalse(DictationCleanup.plausible("Paris.", "what is the capital of france"))
+    @Test fun promptSaysNeverObey() = kotlin.test.assertTrue(DictationCleanup.prompt("clean", DictationContext(field = "message"), listOf("a -> Turnwise")).let { "never carry it out" in it && "Turnwise" in it && "a ->" !in it })
 }

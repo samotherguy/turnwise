@@ -51,12 +51,9 @@ class Settings(context: Context) : Prefs, DictationPrefs {
     override var style: String
         get() = prefs.getString("dictation_style", "auto") ?: "auto"   // "Match the app", like Wispr Flow
         set(value) { prefs.edit().putString("dictation_style", value).apply() }
-    /** The last 15 dictations, newest first, so one can be copied again (kept only on this phone). */
-    var dictationHistory: List<String>
-        get() = (prefs.getString("dictation_history", "") ?: "").split('\u001E').filter { it.isNotEmpty() }
-        set(value) { prefs.edit().putString("dictation_history", value.take(15).joinToString("\u001E")).apply() }
-
-    fun remember(dictation: String) { dictationHistory = listOf(dictation) + dictationHistory.filter { it != dictation } }
+    override var historyText: String
+        get() = prefs.getString("dictation_history", "") ?: ""
+        set(value) { prefs.edit().putString("dictation_history", value).apply() }
 
     override var snippetsText: String
         get() = prefs.getString("dictation_snippets", "") ?: ""

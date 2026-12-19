@@ -273,7 +273,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
             live = ""
             when {
                 final.isNotBlank() -> {
-                    settings.remember(final)
+                    settings.rememberDictation(final)
                     val ic = currentInputConnection
                     val before = ic?.getTextBeforeCursor(1, 0)?.toString().orEmpty()
                     val gap = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "

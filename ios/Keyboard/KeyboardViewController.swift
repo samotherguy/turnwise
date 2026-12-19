@@ -110,8 +110,8 @@ final class KeyboardModel: ObservableObject {
 
     /// What the text field tells a keyboard: the text before the cursor, and what kind of field it is.
     /// (iOS doesn't tell a keyboard which app it is in, so the field kind is the best hint for tone.)
-    private func context() -> DictationContext {
-        guard let proxy = controller?.textDocumentProxy else { return DictationContext() }
+    private func context() -> FieldContext {
+        guard let proxy = controller?.textDocumentProxy else { return FieldContext() }
         let field: String
         switch proxy.keyboardType {
         case .emailAddress: field = "email address"
@@ -124,7 +124,7 @@ final class KeyboardModel: ObservableObject {
             default: field = "text"
             }
         }
-        return DictationContext(before: String((proxy.documentContextBeforeInput ?? "").suffix(400)), field: field)
+        return FieldContext(before: String((proxy.documentContextBeforeInput ?? "").suffix(400)), field: field)
     }
 
     private func openApp() {

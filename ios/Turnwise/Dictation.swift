@@ -154,7 +154,10 @@ final class DictationService {
             if !text.isEmpty, let smart = await Self.smartCleanup(text, context: context) { text = smart }
         }
         // Always last, whichever path the text took: your words spelt your way, fitted to the cursor.
-        text = DictationCleanup.rules(text, context: context, words: Self.words)
+        let cleanup = DictationCleanup.shared
+        text = cleanup.expand(text: cleanup.rules(raw: text, context: Self.kotlin(context), words: Self.words),
+                              snippets: DictationSettings.shared.snippetsText)
+        if !text.isEmpty { DictationSettings.shared.rememberDictation(text: text) }
         extend()
         state.id += 1
         state.text = text
@@ -192,17 +195,19 @@ final class DictationService {
     private static var locale: Locale { Locale(identifier: DictationSettings.shared.language) }
 
     private static var words: [String] { DictationSettings.shared.words }
+    private static func kotlin(_ c: FieldContext) -> DictationContext { DictationContext(before: c.before, field: c.field) }
     private static var style: String { DictationSettings.shared.style }
 
     /// Apple's on-device language model (iPhones with Apple Intelligence): the same clean-up the server does.
     /// Nil when the phone can't run it, it takes too long, or its answer lost part of what was said.
-    private static func smartCleanup(_ raw: String, context: DictationContext) async -> String? {
+    private static func smartCleanup(_ raw: String, context: FieldContext) async -> String? {
         guard #available(iOS 26, *), SystemLanguageModel.default.availability == .available else { return nil }
-        let instructions = DictationCleanup.prompt(style: style, context: context, words: words)
+        let cleanup = DictationCleanup.shared
+        let instructions = cleanup.prompt(style: style, context: kotlin(context), words: words)
         let answer = await withTaskGroup(of: String?.self) { group in
             group.addTask {
                 let session = LanguageModelSession(instructions: instructions)
-                return try? await session.respond(to: raw).content
+                return try? await session.respond(to: cleanup.transcript(raw: raw)).content
             }
             group.addTask { try? await Task.sleep(for: .seconds(4)); return nil }
             let first = await group.next() ?? nil
@@ -210,7 +215,7 @@ final class DictationService {
             return first
         }
         guard let answer = answer?.trimmingCharacters(in: .whitespacesAndNewlines),
-              DictationCleanup.plausible(answer, raw: raw) else { return nil }
+              cleanup.plausible(cleaned: answer, raw: raw) else { return nil }
         return answer
     }
 
@@ -221,7 +226,7 @@ final class DictationService {
     }
 
     /// POST /api/dictate (see docs/specs/dictation-endpoint.md). Nil if the server is away, slow or lacks the route.
-    private static func server(wav: Data, context: DictationContext) async -> String? {
+    private static func server(wav: Data, context: FieldContext) async -> String? {
         guard !serverURL.isEmpty, let url = URL(string: serverURL + "/api/dictate") else { return nil }
         let boundary = "turnwise-\(UUID().uuidString)"
         var body = Data()
@@ -233,7 +238,7 @@ final class DictationService {
         text("style", style)
         text("field", context.field)
         if !context.before.isEmpty { text("before", context.before) }
-        let targets = DictationCleanup.targets(words)
+        let targets = DictationCleanup.shared.targets(words: words)
         if !targets.isEmpty { text("words", targets.joined(separator: "\n")) }
         field("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
         body.append(wav)

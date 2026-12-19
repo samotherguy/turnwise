@@ -56,13 +56,13 @@ enum DictationShared {
     }
 
     /// Written by the keyboard just before it asks for the text: where it goes and what comes before it.
-    static func writeContext(_ c: DictationContext) {
+    static func writeContext(_ c: FieldContext) {
         guard let f = contextFile, let d = try? JSONEncoder().encode(c) else { return }
         try? d.write(to: f, options: .atomic)
     }
 
-    static func readContext() -> DictationContext {
-        guard let f = contextFile, let d = try? Data(contentsOf: f), let c = try? JSONDecoder().decode(DictationContext.self, from: d) else { return DictationContext() }
+    static func readContext() -> FieldContext {
+        guard let f = contextFile, let d = try? Data(contentsOf: f), let c = try? JSONDecoder().decode(FieldContext.self, from: d) else { return FieldContext() }
         return c
     }
 
