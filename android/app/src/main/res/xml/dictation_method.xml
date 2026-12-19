@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Turnwise dictation keyboard (DictationIme). Settings live in the app's Settings tab. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.rollingrecorder.MainActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:label="Dictation"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeLocale="en_IN" />
+</input-method>

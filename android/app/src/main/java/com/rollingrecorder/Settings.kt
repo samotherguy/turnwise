@@ -3,7 +3,7 @@ package com.rollingrecorder
 import android.content.Context
 
 /** User settings, persisted so they survive process death and reboots. */
-class Settings(context: Context) : Prefs {
+class Settings(context: Context) : Prefs, DictationPrefs {
     private val prefs = context.applicationContext
         .getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val notes = context.applicationContext
@@ -41,6 +41,23 @@ class Settings(context: Context) : Prefs {
         }
 
     /** Where Listen records: "phone" (this device's mic) or "cardputer" (the Cardputer on the network). */
+    // The dictation keyboard (DictationIme), same keys as the iPhone's.
+    override var engine: String
+        get() = prefs.getString("dictation_engine", "device") ?: "device"
+        set(value) { prefs.edit().putString("dictation_engine", value).apply() }
+    override var language: String
+        get() = prefs.getString("dictation_language", "en-IN") ?: "en-IN"
+        set(value) { prefs.edit().putString("dictation_language", value).apply() }
+    override var style: String
+        get() = prefs.getString("dictation_style", "clean") ?: "clean"
+        set(value) { prefs.edit().putString("dictation_style", value).apply() }
+    override var wordsText: String
+        get() = prefs.getString("dictation_words", "") ?: ""
+        set(value) { prefs.edit().putString("dictation_words", value).apply() }
+    /** Not used on Android: a keyboard here may use the microphone itself, so there are no sessions. */
+    override var sessionMinutes: Int = 0
+    override val smartOnPhone: Boolean get() = false
+
     /** "box" (today's path) or "phone" (everything on the device, nothing leaves it). */
     var transcribeOn: String
         get() = prefs.getString("transcribe_on", "box") ?: "box"

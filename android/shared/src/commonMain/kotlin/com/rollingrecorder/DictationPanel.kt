@@ -1,0 +1,101 @@
+package com.rollingrecorder
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/** Dictation settings both phones keep: SharedPreferences on Android, UserDefaults on iOS. */
+interface DictationPrefs {
+    /** "device" (the default): the phone's own recogniser. "server": your Turnwise server, falling back to the phone. */
+    var engine: String
+    /** The phone recogniser's language: "en-IN" or "hi-IN" (Hindi comes back in Latin letters). */
+    var language: String
+    /** How the text is written: "clean" (the default), "formal" or "casual". */
+    var style: String
+    /** Names and terms to spell your way, as typed: one per line or separated by commas. */
+    var wordsText: String
+    val words: List<String> get() = wordsText.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+    /** iPhone only: how long the microphone stays ready after the last dictation (5, 60, or 0 for until ended). */
+    var sessionMinutes: Int
+    /** Whether this phone runs a language model for the full clean-up itself. */
+    val smartOnPhone: Boolean
+}
+
+/** The dictation keyboard's settings. [sessions] shows the iPhone's microphone-session choice. */
+@Composable
+fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSmart: String) {
+    val DictationSettings = prefs
+    var engine by remember { mutableStateOf(DictationSettings.engine) }
+    var language by remember { mutableStateOf(DictationSettings.language) }
+    var style by remember { mutableStateOf(DictationSettings.style) }
+    var words by remember { mutableStateOf(DictationSettings.wordsText) }
+    var minutes by remember { mutableStateOf(DictationSettings.sessionMinutes) }
+    Panel {
+        SectionTitle("Dictation keyboard")
+        Text("Transcribe on", style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("This phone", engine == "device") { engine = "device"; DictationSettings.engine = "device" }
+            Pill("Server", engine == "server") { engine = "server"; DictationSettings.engine = "server" }
+        }
+        Text(
+            if (engine == "server") "Your Turnwise server first, which handles Hinglish best. If it can't be reached in a few seconds, " +
+                "this phone transcribes instead."
+            else "Works offline and is instant. Best for plain English; mixed Hindi and English is less accurate.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text("On this phone, listen for", style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("English (India)", language == "en-IN") { language = "en-IN"; DictationSettings.language = "en-IN" }
+            Pill("Hindi", language == "hi-IN") { language = "hi-IN"; DictationSettings.language = "hi-IN" }
+        }
+        Text("Writing style", style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((key, label) in listOf("clean" to "Clean", "formal" to "Formal", "casual" to "Casual")) {
+                Pill(label, style == key) { style = key; DictationSettings.style = key }
+            }
+        }
+        Text(
+            when (style) {
+                "formal" -> "Polished, professional wording, for email and documents."
+                "casual" -> "Relaxed, like a chat message."
+                else -> "Your own words, without the ums, repeats and false starts. \"Four, no, five\" becomes \"5\"."
+            } + if (engine == "server" || DictationSettings.smartOnPhone) "" else noSmart,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (sessions) {
+        Text("Keep the microphone ready", style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((key, label) in listOf(5 to "5 min", 60 to "1 hour", 0 to "Until I end it")) {
+                Pill(label, minutes == key) { minutes = key; DictationSettings.sessionMinutes = key }
+            }
+        }
+        Text(
+            "Counted from the last time you dictate. While it's ready the orange microphone dot stays on and you won't have to " +
+                "open Turnwise; tap End on the keyboard to switch it off sooner. iOS can still close Turnwise now and then, " +
+                "and then the keyboard opens it once more.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        }
+        OutlinedTextField(
+            words, { words = it; DictationSettings.wordsText = it },
+            label = { Text("Words to spell your way") },
+            placeholder = { Text("Names, places, jargon. One per line or comma-separated") },
+            modifier = Modifier.fillMaxWidth(), minLines = 2,
+        )
+        Text(
+            "Say \"new line\" or \"new paragraph\" to break lines, and \"scratch that\" to drop what you just said.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(setup, style = MaterialTheme.typography.bodySmall, color = Mist)
+    }
+}

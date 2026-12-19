@@ -49,6 +49,14 @@ fun SettingsTab(padding: PaddingValues) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { PageTitle("Settings") }
         item { Column { ListenerSettings(onAddressChanged = { reconnect++ }) } }
+        item {
+            DictationPanel(
+                settings, sessions = false,
+                setup = "To use it: Android Settings › General management › Keyboard list and default › turn on Turnwise. " +
+                    "Then, in any text box, pick Turnwise with the keyboard button at the bottom right.",
+                noSmart = " On this phone only the basic clean-up applies; the Server setting does all of it.",
+            )
+        }
         item { OnDevicePanel() }
         item { PowerPanel(settings) }
         if (BuildConfig.CALL_CAPTURE) item { CallsPanel() }

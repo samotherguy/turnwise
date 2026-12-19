@@ -37,6 +37,13 @@ class RecordingEngine(
     private val settings: Settings,
 ) : Thread("rolling-recorder") {
 
+    companion object {
+        /** While Listen records, the dictation keyboard borrows its microphone through this (16 kHz mono 16-bit). */
+        @Volatile var tap: ((ByteArray, Int) -> Unit)? = null
+        /** Whether Listen is reading the microphone, unsilenced, right now. */
+        @Volatile var live = false
+    }
+
     @Volatile private var running = true
     @Volatile private var silencedByAndroid = false
     private val flushRequests = ConcurrentLinkedQueue<CountDownLatch>()
@@ -113,6 +120,7 @@ class RecordingEngine(
             silencedByAndroid = false
 
             val pcm = ByteArray(READ_BYTES)
+            try {
             while (running) {
                 val n = rec.read(pcm, 0, pcm.size)
                 if (n < 0) throw IOException("AudioRecord.read returned $n")
@@ -126,11 +134,14 @@ class RecordingEngine(
                         if (settings.callCapture && CallCaptureService.enabled(context) && audioManager.mode != AudioManager.MODE_NORMAL) captureCall(audioManager)
                     } else {
                         setStatus(Status.RECORDING)
+                        tap?.invoke(pcm, n)
                         handleAudio(pcm, n)
                     }
                 }
                 serveFlushRequests()
+                live = !silencedByAndroid
             }
+            } finally { live = false }
         } finally {
             try { audioManager.unregisterAudioRecordingCallback(callback) } catch (_: Throwable) {}
             try { rec.stop() } catch (_: Throwable) {}
