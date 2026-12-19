@@ -149,6 +149,8 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     /** When listening began, for the timer, and when writing began, for the "taking longer" notice. */
     var startedAt by mutableStateOf(0L)
     var workingSince by mutableStateOf(0L)
+    /** A password field: never dictate into it (anyone near could hear), offer the other keyboard instead. */
+    var secure by mutableStateOf(false)
     /** Where the Tap to talk button is on screen. */
     var pill = androidx.compose.ui.geometry.Rect.Zero
 
@@ -183,6 +185,14 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         if (phase == Phase.IDLE) note = ""
         lastInserted = ""
         shown = true
+        val t = info?.inputType ?: 0
+        val v = t and EditorInfo.TYPE_MASK_VARIATION
+        secure = when (t and EditorInfo.TYPE_MASK_CLASS) {
+            EditorInfo.TYPE_CLASS_TEXT -> v == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
+                v == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            EditorInfo.TYPE_CLASS_NUMBER -> v == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -203,7 +213,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     // MARK: actions
 
     fun talk() {
-        if (phase != Phase.IDLE) return
+        if (phase != Phase.IDLE || secure) return
         lastInserted = ""
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             note = "Turnwise needs the microphone. Opening it so you can allow it."
@@ -321,6 +331,13 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     }
 
     fun nextKeyboard() { switchToNextInputMethod(false) }
+
+    /** Back to the keyboard used before this one, or Android's keyboard list if there was none. */
+    fun otherKeyboard() {
+        if (!switchToPreviousInputMethod()) {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker()
+        }
+    }
 
     /**
      * The writing style for this dictation. "Match the app" (Android's default, like Wispr Flow) is casual in
@@ -678,7 +695,7 @@ private fun Idle(ime: DictationIme, key: Color, ink: Color, faint: Color) {
                     )
                 }
                 Text(
-                    ime.note.ifEmpty { if (ime.lastInserted.isNotEmpty()) "" else "Tap to talk, then ✓ when you're done" },
+                    ime.note.ifEmpty { if (ime.lastInserted.isNotEmpty() || ime.secure) "" else "Tap to talk, then ✓ when you're done" },
                     color = faint, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -686,6 +703,20 @@ private fun Idle(ime: DictationIme, key: Color, ink: Color, faint: Color) {
             RoundKey(Icons.AutoMirrored.Rounded.KeyboardReturn, "Return", key, ink) { ime.enter() }
         }
         Spacer(Modifier.weight(1f))
+        if (ime.secure) {
+            ime.pill = androidx.compose.ui.geometry.Rect.Zero
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("This is a password box. Type it with your other keyboard,\nso nobody nearby hears it.", color = faint, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Switch keyboard", color = if (ink == Color.White) Color.Black else Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(ink).clickable { ime.otherKeyboard() }
+                        .padding(horizontal = 26.dp, vertical = 12.dp),
+                )
+            }
+            Spacer(Modifier.weight(1.4f))
+            return@Column
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Cat("ramona", "sit", Modifier.size(width = 64.dp, height = 70.dp))
             Spacer(Modifier.width(12.dp))
