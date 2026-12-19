@@ -56,6 +56,8 @@ final class KeyboardModel: ObservableObject {
     /// A short line above the button: a hint, or what went wrong. Empty most of the time.
     @Published var note = ""
     @Published var level: Float = 0
+    /// The words heard so far, shown in the keyboard only; the field gets the finished text after ✓.
+    @Published var live = ""
     @Published var showsGlobe = true
     @Published var fullAccess = true
     var sessionAlive: Bool { DictationShared.read().alive }
@@ -72,7 +74,7 @@ final class KeyboardModel: ObservableObject {
         let s = DictationShared.read()
         let stuck = (s.phase == .listening || s.phase == .working) && DictationShared.age() > 15
         if !s.alive || stuck { return openApp() }
-        phase = .listening; note = ""; level = 0
+        phase = .listening; note = ""; level = 0; live = ""
         DictationShared.post(DictationShared.startNote)
         // If iOS closed Turnwise since the session began, nobody answers: open it again.
         Task { @MainActor in
@@ -94,7 +96,7 @@ final class KeyboardModel: ObservableObject {
     func cancel() {
         tick.impactOccurred()
         DictationShared.post(DictationShared.cancelNote)
-        phase = .idle; note = ""; level = 0
+        phase = .idle; note = ""; level = 0; live = ""
     }
 
     /// What the text field tells a keyboard: the text before the cursor, and what kind of field it is.
@@ -129,7 +131,11 @@ final class KeyboardModel: ObservableObject {
         poll = Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { [weak self] t in
             Task { @MainActor in
                 guard let self else { return t.invalidate() }
-                if self.phase == .listening { self.level = DictationShared.readLevel() }
+                if self.phase == .listening {
+                    self.level = DictationShared.readLevel()
+                    let heard = DictationShared.readLive()
+                    if heard != self.live { self.live = heard }
+                }
                 self.refresh()
                 if self.phase != .listening && self.phase != .working { t.invalidate() }
             }
@@ -192,38 +198,33 @@ struct KeyboardView: View {
 
     private var idle: some View {
         VStack(spacing: 0) {
-            Text(model.note.isEmpty ? (model.sessionAlive ? " " : "Opens Turnwise once, then you talk here") : model.note)
-                .font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: 36).padding(.horizontal, 20).padding(.top, 10)
+            HStack(alignment: .top) {
+                Text(model.note.isEmpty ? (model.sessionAlive ? " " : "Opens Turnwise once, then you talk here") : model.note)
+                    .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                RoundKey(label: "Delete", repeats: true, action: model.deleteBackward) { Image(systemName: "delete.left") }
+                RoundKey(label: "Return", action: { model.type("\n") }) { Image(systemName: "return") }
+            }
+            .padding(.horizontal, 16).padding(.top, 12)
             Spacer(minLength: 0)
             HStack(spacing: 12) {
-            Cat(name: "ramona", pose: "sit")
-            Button(action: model.talk) {
-                HStack(spacing: 10) {
-                    Image(systemName: "waveform").font(.system(size: 19, weight: .semibold)).foregroundStyle(green)
-                    Text("Tap to talk").font(.system(size: 18, weight: .semibold))
+                Cat(name: "ramona", pose: "sit")
+                Button(action: model.talk) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "waveform").font(.system(size: 19, weight: .semibold)).foregroundStyle(green)
+                        Text("Tap to talk").font(.system(size: 18, weight: .semibold))
+                    }
+                    .foregroundStyle(Color(.systemBackground))
+                    .frame(width: 196, height: 58)
+                    .background(Color.primary, in: Capsule())
+                    .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
                 }
-                .foregroundStyle(Color(.systemBackground))
-                .frame(width: 196, height: 58)
-                .background(Color.primary, in: Capsule())
-                .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
-            }
-            .buttonStyle(Pressable())
-            .accessibilityLabel("Dictate")
-            Cat(name: "frito", pose: "sit")
+                .buttonStyle(Pressable())
+                .accessibilityLabel("Dictate")
+                Cat(name: "frito", pose: "sit")
             }
             Spacer(minLength: 0)
-            HStack(spacing: 6) {
-                if model.showsGlobe {
-                    Key(fill: specialFill, label: "Next keyboard", action: { model.controller?.advanceToNextInputMode() }) {
-                        Image(systemName: "globe")
-                    }.frame(width: 50)
-                }
-                Key(fill: keyFill, label: "Space", action: { model.type(" ") }) { Text("space") }
-                RepeatKey(label: "Delete", action: model.deleteBackward) { Image(systemName: "delete.left") }.frame(width: 50)
-                Key(fill: specialFill, label: "Return", action: { model.type("\n") }) { Image(systemName: "return") }.frame(width: 88)
-            }
-            .padding(.horizontal, 4).padding(.bottom, 6)
+            Spacer(minLength: 0)
         }
     }
 
@@ -255,9 +256,9 @@ struct KeyboardView: View {
             HStack(alignment: .bottom, spacing: 18) {
             Cat(name: "ramona", pose: model.phase == .working ? "think" : "alert")
             Button(action: model.done) {
-                VStack(spacing: 14) {
+                VStack(spacing: 10) {
                     Waveform(level: model.level, working: model.phase == .working)
-                        .frame(width: 150, height: 56)
+                        .frame(width: 150, height: 48)
                     Text(model.phase == .working ? "Writing it down" : "Listening")
                         .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 }
@@ -266,7 +267,12 @@ struct KeyboardView: View {
             .buttonStyle(.plain).accessibilityLabel("Done")
             Cat(name: "frito", pose: model.phase == .working ? "think" : "alert")
             }
-            Spacer(minLength: 0)
+            // A preview of what it heard: the newest words, grey, never in the text field.
+            Text(model.live.isEmpty ? " " : model.live)
+                .font(.footnote).italic().foregroundStyle(.secondary.opacity(0.8))
+                .lineLimit(2).truncationMode(.head).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 34).padding(.horizontal, 24).padding(.top, 6)
+                .animation(.easeOut(duration: 0.15), value: model.live)
             Spacer(minLength: 0)
         }
     }
@@ -382,5 +388,34 @@ struct RepeatKey<Label: View>: View {
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { action() }
+    }
+}
+
+/// A small round key like ✕ and ✓, for delete and return.
+private struct RoundKey<Content: View>: View {
+    let label: String
+    var repeats = false
+    let action: () -> Void
+    @ViewBuilder let content: () -> Content
+    @State private var timer: Timer?
+
+    var body: some View {
+        content()
+            .font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
+            .frame(width: 40, height: 40).background(Color(.systemBackground), in: Circle())
+            .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+            .padding(.leading, 6)
+            .contentShape(Circle())
+            .accessibilityLabel(label).accessibilityAddTraits(.isButton)
+            .onTapGesture { if !repeats { action() } }
+            .gesture(repeats ? DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard timer == nil else { return }
+                    action()
+                    timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { _ in
+                        timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in action() }
+                    }
+                }
+                .onEnded { _ in timer?.invalidate(); timer = nil } : nil)
     }
 }

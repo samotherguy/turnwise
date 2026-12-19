@@ -64,6 +64,21 @@ enum DictationShared {
         return c
     }
 
+    private static var liveFile: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("dictation-live.txt")
+    }
+
+    /// The words heard so far, for the keyboard's preview while you talk. Never typed into the field.
+    static func writeLive(_ text: String) {
+        guard let f = liveFile else { return }
+        try? text.data(using: .utf8)?.write(to: f, options: .atomic)
+    }
+
+    static func readLive() -> String {
+        guard let f = liveFile, let d = try? Data(contentsOf: f) else { return "" }
+        return String(decoding: d, as: UTF8.self)
+    }
+
     static func read() -> State {
         guard let f = file, let data = try? Data(contentsOf: f), let s = try? JSONDecoder().decode(State.self, from: data) else { return State() }
         return s

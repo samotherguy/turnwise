@@ -160,6 +160,7 @@ final class DictationService {
     private func cancelUtterance() {
         guard state.phase == .listening || state.phase == .working else { return }
         _ = capture.end()
+        DictationShared.writeLive("")
         DictationShared.writeLevel(0)
         state.phase = .idle
         state.detail = ""
@@ -247,6 +248,7 @@ final class Capture: @unchecked Sendable {
     func begin(locale: Locale, words: [String]) {
         lock.lock(); defer { lock.unlock() }
         pcm = Data()
+        DictationShared.writeLive("")
         toWav = inputFormat.flatMap { AVAudioConverter(from: $0, to: wavFormat) }
         if #available(iOS 26, *), let f = inputFormat { device = OnDevice(locale: locale, input: f, words: words) } else { device = nil }
         active = true
@@ -353,6 +355,7 @@ final class OnDevice: @unchecked Sendable {
                 for try await r in t.results {
                     let text = String(r.text.characters)
                     if r.isFinal { done += text; latest = "" } else { latest = text }
+                    DictationShared.writeLive(done + latest)
                 }
                 SpeechModel.missing = false
             } catch {

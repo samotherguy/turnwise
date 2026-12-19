@@ -34,6 +34,7 @@
 		CBE459C9FFB4A1B607B42FAF /* DictationShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */; };
 		CFAFE5EF5DF22E79DCE5DB42 /* ramona_think.png in Resources */ = {isa = PBXBuildFile; fileRef = 7C6F116E22765872D2EC1F2C /* ramona_think.png */; };
 		D3426AE4677FDDD2F365821B /* ramona_think_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 15DD6D00E5F6BFFE39A21729 /* ramona_think_blink.png */; };
+		D3DAC5BAFC25E7949D8E4724 /* DictationWelcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */; };
 		D7FCF57F9D3D2A64AB2A3CBD /* frito_think_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 4BD99A8AF98263F39D7934A7 /* frito_think_blink.png */; };
 		D8CB875ADBA46BBF0B6825D9 /* TurnwiseWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -76,6 +77,7 @@
 		15DD6D00E5F6BFFE39A21729 /* ramona_think_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_think_blink.png; sourceTree = "<group>"; };
 		17D1B511D9E25CC311ED61F9 /* ramona_alert.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_alert.png; sourceTree = "<group>"; };
 		217AD16C71FDC38659BFF8DD /* Turnwise.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Turnwise.entitlements; sourceTree = "<group>"; };
+		275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationWelcome.swift; sourceTree = "<group>"; };
 		2A1473C8A9CF4164D4A33614 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 		45EB615FD085419932D1B469 /* TurnwiseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurnwiseApp.swift; sourceTree = "<group>"; };
 		476EB8E0049604AFA800E4AE /* ramona_sit_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_sit_blink.png; sourceTree = "<group>"; };
@@ -133,6 +135,7 @@
 			isa = PBXGroup;
 			children = (
 				C28EED01C588E2BC551E8E46 /* Dictation.swift */,
+				275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */,
 				7DA0F916AC4DF71519FF2731 /* Info.plist */,
 				217AD16C71FDC38659BFF8DD /* Turnwise.entitlements */,
 				45EB615FD085419932D1B469 /* TurnwiseApp.swift */,
@@ -399,6 +402,7 @@
 				575331139E5E13ACE0F3CF8E /* Dictation.swift in Sources */,
 				48773D4AAB29E7242FC19AEF /* DictationCleanup.swift in Sources */,
 				CAEE9EF6C704C811ECB0D39F /* DictationShared.swift in Sources */,
+				D3DAC5BAFC25E7949D8E4724 /* DictationWelcome.swift in Sources */,
 				8E83983C205B0225EE8C1226 /* ListenActivity.swift in Sources */,
 				C7CDC7955C20E1FC1D3209CF /* ListenShared.swift in Sources */,
 				0F7D7BF9C3E9138944E3684C /* TurnwiseApp.swift in Sources */,
