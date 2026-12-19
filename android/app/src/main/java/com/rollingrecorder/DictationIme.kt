@@ -71,7 +71,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
@@ -136,10 +143,23 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     var level by mutableFloatStateOf(0f)
     var live by mutableStateOf("")
     var offerSwitch by mutableStateOf(false)
+    /** The last dictation as typed, so Undo can take it out again; cleared once you type or move on. */
+    var lastInserted by mutableStateOf("")
+
+    /** When listening began, for the timer, and when writing began, for the "taking longer" notice. */
+    var startedAt by mutableStateOf(0L)
+    var workingSince by mutableStateOf(0L)
+    /** Where the Tap to talk button is on screen. */
+    var pill = androidx.compose.ui.geometry.Rect.Zero
 
     private var capture: MicCapture? = null
     private var recog: PhoneRecognizer? = null
     private var lastWarm = 0L
+    /** Bumped by every new dictation and every cancel, so a cancelled one never types anything late. */
+    private var generation = 0
+    private var autoStop: kotlinx.coroutines.Job? = null
+    /** Whether the keyboard is on screen, i.e. whether there is still a field to type into. */
+    private var shown = false
 
     override fun onCreate() {
         super.onCreate()
@@ -161,11 +181,14 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         offerSwitch = shouldOfferSwitchingToNextInputMethod()
         if (phase == Phase.IDLE) note = ""
+        lastInserted = ""
+        shown = true
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        // Leaving the field mid-sentence throws the sentence away rather than typing it somewhere else.
-        if (phase == Phase.LISTENING) cancel()
+        // Leaving the field mid-sentence keeps what you said: it is written down and copied, not lost.
+        shown = false
+        if (phase == Phase.LISTENING) done()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         super.onFinishInputView(finishingInput)
     }
@@ -181,6 +204,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
 
     fun talk() {
         if (phase != Phase.IDLE) return
+        lastInserted = ""
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             note = "Turnwise needs the microphone. Opening it so you can allow it."
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -207,6 +231,9 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         capture = c
         r.start()
         phase = Phase.LISTENING
+        startedAt = System.currentTimeMillis()
+        // Like Wispr Flow, a dictation ends by itself after five minutes.
+        autoStop = scope.launch { delay(300_000); done() }
     }
 
     fun done() {
@@ -214,27 +241,42 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         val c = capture ?: return
         val r = recog ?: return
         capture = null; recog = null
+        autoStop?.cancel()
         val pcm = c.stop()
         phase = Phase.WORKING
+        workingSince = System.currentTimeMillis()
         val ctx = context()
+        val style = styleFor(ctx)
+        val g = ++generation
         scope.launch {
             val heard = r.finish()           // the phone's own text, after it has heard the end
             var text: String? = null
             var from = "phone"
             if (settings.engine == "server" && pcm.size > 3200) {
-                text = withContext(Dispatchers.IO) { server(pcm, ctx) }
+                text = withContext(Dispatchers.IO) { server(pcm, ctx, style) }
                 if (text != null) from = "server"
             }
             if (text == null) text = if (settings.language.startsWith("hi")) Hinglish.latin(heard) else heard
+            if (g != generation) return@launch          // cancelled while it was being written
             val final = DictationCleanup.rules(text, ctx, settings.words)
             phase = Phase.IDLE
             live = ""
             when {
                 final.isNotBlank() -> {
-                    val before = currentInputConnection?.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+                    val ic = currentInputConnection
+                    val before = ic?.getTextBeforeCursor(1, 0)?.toString().orEmpty()
                     val gap = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
-                    currentInputConnection?.commitText(gap + final, 1)
-                    note = if (settings.engine == "server" && from == "phone") "Server didn't answer, so the phone wrote this" else ""
+                    val typed = shown && ic != null && ic.commitText(gap + final, 1)
+                    if (typed) {
+                        lastInserted = gap + final
+                        window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                        note = if (settings.engine == "server" && from == "phone") "Server didn't answer, so the phone wrote this" else ""
+                    } else {
+                        // Nowhere to type it (the field closed): keep it on the clipboard rather than lose it.
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Dictation", final))
+                        note = "Couldn't type it there, so it's copied. Long-press a text box to paste."
+                    }
                 }
                 r.problem != null -> note = r.problem!!
                 else -> note = "Didn't catch anything. Try again a little closer."
@@ -242,19 +284,32 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         }
     }
 
+    /** Takes the last dictation back out, if it is still just before the cursor. */
+    fun undo() {
+        val ic = currentInputConnection ?: return
+        val t = lastInserted
+        if (t.isNotEmpty() && ic.getTextBeforeCursor(t.length, 0)?.toString() == t) ic.deleteSurroundingText(t.length, 0)
+        lastInserted = ""
+        note = ""
+    }
+
     fun cancel() {
+        generation++
+        autoStop?.cancel()
         capture?.stop(); capture = null
         recog?.cancel(); recog = null
         phase = Phase.IDLE; live = ""; level = 0f
     }
 
     fun deleteBackward() {
+        lastInserted = ""
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) ic.commitText("", 1) else ic.deleteSurroundingText(1, 0)
     }
 
     fun enter() {
+        lastInserted = ""
         val info = currentInputEditorInfo
         val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
         val multiLine = ((info?.inputType ?: 0) and EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE) != 0
@@ -266,6 +321,19 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     }
 
     fun nextKeyboard() { switchToNextInputMethod(false) }
+
+    /**
+     * The writing style for this dictation. "Match the app" (Android's default, like Wispr Flow) is casual in
+     * chats with friends, formal in email, and clean (your own words) everywhere else.
+     */
+    private fun styleFor(ctx: DictationContext): String {
+        if (settings.style != "auto") return settings.style
+        return when (AppKind.of(currentInputEditorInfo?.packageName)) {
+            AppKind.CHAT -> "casual"
+            AppKind.EMAIL -> "formal"
+            else -> "clean"
+        }
+    }
 
     /** What the field tells a keyboard: the text before the cursor, and what kind of field it is. */
     private fun context(): DictationContext {
@@ -280,7 +348,9 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
             send = action == EditorInfo.IME_ACTION_SEND,
         )
         val before = currentInputConnection?.getTextBeforeCursor(400, 0)?.toString().orEmpty()
-        return DictationContext(before, field)
+        // Android says which app the field belongs to; name it, so the server can match the tone.
+        val app = AppKind.label(info?.packageName)
+        return DictationContext(before, if (app != null && field in setOf("message", "text")) "$field in $app" else field)
     }
 
     // MARK: server
@@ -300,7 +370,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     }
 
     /** Sends the utterance to the server; null if it is away, busy, or slower than six seconds. */
-    private fun server(pcm: ByteArray, ctx: DictationContext): String? {
+    private fun server(pcm: ByteArray, ctx: DictationContext, style: String): String? {
         val base = settings.turnwiseUrl.trimEnd('/')
         if (!base.startsWith("http")) return null
         val boundary = "turnwise-" + System.nanoTime()
@@ -308,10 +378,11 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         fun w(s: String) = body.write(s.toByteArray())
         fun field(name: String, value: String) = w("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n")
         field("lang", settings.language)
-        field("style", settings.style)
+        field("style", style)
         field("field", ctx.field)
         if (ctx.before.isNotEmpty()) field("before", ctx.before)
-        if (settings.words.isNotEmpty()) field("words", settings.words.joinToString("\n"))
+        val words = DictationCleanup.targets(settings.words)
+        if (words.isNotEmpty()) field("words", words.joinToString("\n"))
         w("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
         body.write(wav(pcm))
         w("\r\n--$boundary--\r\n")
@@ -325,6 +396,27 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         } catch (e: IOException) {
             Log.i(TAG, "server: $e"); null
         }
+    }
+}
+
+/** Which kind of app a field is in, from its package name, for "Match the app". */
+private enum class AppKind {
+    CHAT, EMAIL, WORK, OTHER;
+
+    companion object {
+        private val names = mapOf(
+            "com.whatsapp" to ("WhatsApp" to CHAT), "com.whatsapp.w4b" to ("WhatsApp" to CHAT),
+            "org.telegram.messenger" to ("Telegram" to CHAT), "org.thoughtcrime.securesms" to ("Signal" to CHAT),
+            "com.google.android.apps.messaging" to ("Messages" to CHAT), "com.samsung.android.messaging" to ("Messages" to CHAT),
+            "com.instagram.android" to ("Instagram" to CHAT), "com.facebook.orca" to ("Messenger" to CHAT),
+            "com.discord" to ("Discord" to CHAT),
+            "com.google.android.gm" to ("Gmail" to EMAIL), "com.microsoft.office.outlook" to ("Outlook" to EMAIL),
+            "com.samsung.android.email.provider" to ("Email" to EMAIL),
+            "com.Slack" to ("Slack" to WORK), "com.microsoft.teams" to ("Teams" to WORK),
+            "com.google.android.apps.dynamite" to ("Google Chat" to WORK), "com.linkedin.android" to ("LinkedIn" to WORK),
+        )
+        fun of(pkg: String?): AppKind = names[pkg]?.second ?: OTHER
+        fun label(pkg: String?): String? = names[pkg]?.first
     }
 }
 
@@ -544,7 +636,28 @@ private fun KeyboardUi(ime: DictationIme) {
     val key = if (dark) Color(0xFF3A3A3C) else Color.White
     val ink = if (dark) Color.White else Color.Black
     val faint = if (dark) Color(0xFF9A9AA0) else Color(0xFF6B6B70)
-    Box(Modifier.fillMaxWidth().height(260.dp).background(bg)) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    Box(
+        Modifier.fillMaxWidth().height(272.dp).background(bg)
+            .onGloballyPositioned { origin = it.positionInRoot() }
+            // Tap to talk: talk until ✓. Hold it: talk while held, let go to finish (push to talk). Watched
+            // here, not on the button, because the button gives way to the listening view as soon as it's pressed.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (ime.phase != DictationIme.Phase.IDLE || !ime.pill.contains(down.position + origin)) return@awaitEachGesture
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    ime.talk()
+                    val t0 = System.currentTimeMillis()
+                    waitForUpOrCancellation(PointerEventPass.Initial)
+                    if (System.currentTimeMillis() - t0 > 600 && ime.phase == DictationIme.Phase.LISTENING) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        ime.done()
+                    }
+                }
+            },
+    ) {
         if (ime.phase == DictationIme.Phase.IDLE) Idle(ime, key, ink, faint) else Listening(ime, key, ink, faint)
     }
 }
@@ -554,10 +667,21 @@ private fun Idle(ime: DictationIme, key: Color, ink: Color, faint: Color) {
     val view = androidx.compose.ui.platform.LocalView.current
     Column(Modifier.fillMaxWidth().fillMaxHeight()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                ime.note.ifEmpty { "Tap to talk, then ✓ when you're done" }, Modifier.weight(1f),
-                color = faint, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                if (ime.lastInserted.isNotEmpty()) {
+                    // Wispr-style: one tap takes the whole dictation back out.
+                    Text(
+                        "Undo", color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50)).background(key)
+                            .clickable { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); ime.undo() }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
+                Text(
+                    ime.note.ifEmpty { if (ime.lastInserted.isNotEmpty()) "" else "Tap to talk, then ✓ when you're done" },
+                    color = faint, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
             RoundKey(Icons.AutoMirrored.Rounded.Backspace, "Delete", key, ink, repeats = true) { ime.deleteBackward() }
             RoundKey(Icons.AutoMirrored.Rounded.KeyboardReturn, "Return", key, ink) { ime.enter() }
         }
@@ -567,7 +691,8 @@ private fun Idle(ime: DictationIme, key: Color, ink: Color, faint: Color) {
             Spacer(Modifier.width(12.dp))
             Row(
                 Modifier.shadow(6.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(ink)
-                    .clickable { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); ime.talk() }
+                    // The press itself is handled by KeyboardUi, which outlives this button (see there).
+                    .onGloballyPositioned { ime.pill = it.boundsInRoot() }
                     .size(width = 200.dp, height = 58.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -601,13 +726,23 @@ private fun Listening(ime: DictationIme, key: Color, ink: Color, faint: Color) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Waveform(ime.level, working, Modifier.size(width = 150.dp, height = 48.dp).clickable(enabled = !working) { ime.done() })
                 Spacer(Modifier.height(8.dp))
-                Text(if (working) "Writing it down" else "Listening", color = faint, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                var now by remember { mutableStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(working) { while (true) { now = System.currentTimeMillis(); delay(250) } }
+                val secs = ((now - ime.startedAt) / 1000).coerceAtLeast(0)
+                Text(
+                    when {
+                        !working -> "Listening  ${secs / 60}:${(secs % 60).toString().padStart(2, '0')}"
+                        now - ime.workingSince > 4000 -> "Taking longer than usual…"
+                        else -> "Writing it down"
+                    },
+                    color = faint, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                )
             }
             Cat("frito", if (working) "think" else "alert", Modifier.size(width = 70.dp, height = 84.dp))
         }
         // What it heard so far, grey and only here: the text field gets the cleaned text after ✓.
         Text(
-            ime.live.ifEmpty { " " }, Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 18.dp).heightIn(min = 36.dp),
+            ime.live.ifEmpty { " " }, Modifier.fillMaxWidth().padding(horizontal = 48.dp).padding(bottom = 30.dp).heightIn(min = 36.dp),
             color = faint.copy(alpha = 0.85f), fontSize = 13.sp, fontStyle = FontStyle.Italic, textAlign = TextAlign.Center,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )

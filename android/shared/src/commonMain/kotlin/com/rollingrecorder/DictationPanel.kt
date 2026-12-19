@@ -33,7 +33,7 @@ interface DictationPrefs {
 
 /** The dictation keyboard's settings. [sessions] shows the iPhone's microphone-session choice. */
 @Composable
-fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSmart: String) {
+fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSmart: String, matchApp: Boolean = false) {
     val DictationSettings = prefs
     var engine by remember { mutableStateOf(DictationSettings.engine) }
     var language by remember { mutableStateOf(DictationSettings.language) }
@@ -59,15 +59,18 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
             Pill("Hindi", language == "hi-IN") { language = "hi-IN"; DictationSettings.language = "hi-IN" }
         }
         Text("Writing style", style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((key, label) in listOf("clean" to "Clean", "formal" to "Formal", "casual" to "Casual")) {
-                Pill(label, style == key) { style = key; DictationSettings.style = key }
-            }
+        val styles = (if (matchApp) listOf("auto" to "Match the app") else emptyList()) +
+            listOf("clean" to "Clean", "formal" to "Formal", "casual" to "Casual")
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for ((key, label) in styles) Pill(label, style == key) { style = key; DictationSettings.style = key }
         }
         Text(
             when (style) {
                 "formal" -> "Polished, professional wording, for email and documents."
                 "casual" -> "Relaxed, like a chat message."
+                "auto" -> "Casual in WhatsApp, Messages and other chats, formal in Gmail and Outlook, and your own words everywhere else."
                 else -> "Your own words, without the ums, repeats and false starts. \"Four, no, five\" becomes \"5\"."
             } + if (engine == "server" || DictationSettings.smartOnPhone) "" else noSmart,
             style = MaterialTheme.typography.bodySmall,
@@ -89,7 +92,7 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
         OutlinedTextField(
             words, { words = it; DictationSettings.wordsText = it },
             label = { Text("Words to spell your way") },
-            placeholder = { Text("Names, places, jargon. One per line or comma-separated") },
+            placeholder = { Text("Names, places, jargon, one per line. Fix a word it keeps mishearing with: wrong -> right") },
             modifier = Modifier.fillMaxWidth(), minLines = 2,
         )
         Text(

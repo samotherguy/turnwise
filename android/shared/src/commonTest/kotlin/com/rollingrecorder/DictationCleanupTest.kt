@@ -17,4 +17,10 @@ class DictationCleanupTest {
     @Test fun shortWordsExact() = check("send the qrm request to frito", DictationContext(), "Send the QRM request to Frito")
     @Test fun sentenceCapitals() = check("hello there. how are you?", DictationContext(), "Hello there. How are you?")
     @Test fun keepsI() = check("I think so.", DictationContext("well ", "text"), "I think so.")
+
+    @Test fun fixes() = assertEquals(
+        "Deploy it on Kubernetes with Turnwise.",
+        DictationCleanup.rules("deploy it on kuber netties with turn wise.", DictationContext(), listOf("kuber netties -> Kubernetes", "Turnwise")),
+    )
+    @Test fun targetsDropTheWrongHalf() = assertEquals(listOf("Kubernetes", "QRM"), DictationCleanup.targets(listOf("kuber netties → Kubernetes", "QRM")))
 }

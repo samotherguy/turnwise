@@ -49,7 +49,7 @@ class Settings(context: Context) : Prefs, DictationPrefs {
         get() = prefs.getString("dictation_language", "en-IN") ?: "en-IN"
         set(value) { prefs.edit().putString("dictation_language", value).apply() }
     override var style: String
-        get() = prefs.getString("dictation_style", "clean") ?: "clean"
+        get() = prefs.getString("dictation_style", "auto") ?: "auto"   // "Match the app", like Wispr Flow
         set(value) { prefs.edit().putString("dictation_style", value).apply() }
     override var wordsText: String
         get() = prefs.getString("dictation_words", "") ?: ""

@@ -45,10 +45,25 @@ object DictationCleanup {
         return t
     }
 
-    /** Your words, spelt and capitalised your way, also when the recogniser split them ("turn wise" → "Turnwise"). */
+    /** A word list line "wrong -> right" (or "wrong → right") is a fix; anything else is a word to spell your way. */
+    private val arrow = Regex("""\s*(->|→|=>)\s*""")
+
+    /** The words to spell your way, without the fixes' wrong halves: what a language model should be told. */
+    fun targets(words: List<String>): List<String> = words.map { it.split(arrow).last().trim() }.filter { it.isNotEmpty() }
+
+    /** Your words, spelt and capitalised your way, also when the recogniser split them ("turn wise" → "Turnwise"),
+     *  and your fixes: "kubernetties -> Kubernetes" replaces the first with the second wherever it is heard. */
     fun spell(text: String, words: List<String>): String {
         var t = text
-        for (w in words.map { it.trim() }.filter { it.length > 1 }) {
+        for (line in words) {
+            val parts = line.split(arrow)
+            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                val wrong = parts[0].trim()
+                val right = parts[1].trim()
+                t = t.replace(Regex("""(?i)(?<![\w])""" + Regex.escape(wrong) + """(?![\w])""")) { right }
+            }
+        }
+        for (w in targets(words).filter { it.length > 1 }) {
             val letters = w.filter { !it.isWhitespace() }
             val loose = letters.map { Regex.escape(it.toString()) }.joinToString("""[\s-]?""")
             val pattern = """(?i)(?<![\w])""" + (if (letters.length >= 5) loose else Regex.escape(w)) + """(?![\w])"""

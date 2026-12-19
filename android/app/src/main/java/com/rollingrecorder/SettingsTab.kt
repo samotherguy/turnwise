@@ -55,6 +55,7 @@ fun SettingsTab(padding: PaddingValues) {
                 setup = "To use it: Android Settings › General management › Keyboard list and default › turn on Turnwise. " +
                     "Then, in any text box, pick Turnwise with the keyboard button at the bottom right.",
                 noSmart = " On this phone only the basic clean-up applies; the Server setting does all of it.",
+                matchApp = true,
             )
         }
         item { OnDevicePanel() }
