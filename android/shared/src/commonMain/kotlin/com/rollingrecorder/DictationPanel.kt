@@ -25,6 +25,10 @@ interface DictationPrefs {
     /** Names and terms to spell your way, as typed: one per line or separated by commas. */
     var wordsText: String
     val words: List<String> get() = wordsText.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+    /** Spoken shortcuts, one per line: "my calendar link = https://…". Saying the first part types the second. */
+    var snippetsText: String
+        get() = ""
+        set(_) {}
     /** iPhone only: how long the microphone stays ready after the last dictation (5, 60, or 0 for until ended). */
     var sessionMinutes: Int
     /** Whether this phone runs a language model for the full clean-up itself. */
@@ -33,12 +37,13 @@ interface DictationPrefs {
 
 /** The dictation keyboard's settings. [sessions] shows the iPhone's microphone-session choice. */
 @Composable
-fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSmart: String, matchApp: Boolean = false) {
+fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSmart: String, matchApp: Boolean = false, snippets: Boolean = false) {
     val DictationSettings = prefs
     var engine by remember { mutableStateOf(DictationSettings.engine) }
     var language by remember { mutableStateOf(DictationSettings.language) }
     var style by remember { mutableStateOf(DictationSettings.style) }
     var words by remember { mutableStateOf(DictationSettings.wordsText) }
+    var shortcuts by remember { mutableStateOf(DictationSettings.snippetsText) }
     var minutes by remember { mutableStateOf(DictationSettings.sessionMinutes) }
     Panel {
         SectionTitle("Dictation keyboard")
@@ -93,6 +98,12 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
             words, { words = it; DictationSettings.wordsText = it },
             label = { Text("Words to spell your way") },
             placeholder = { Text("Names, places, jargon, one per line. Fix a word it keeps mishearing with: wrong -> right") },
+            modifier = Modifier.fillMaxWidth(), minLines = 2,
+        )
+        if (snippets) OutlinedTextField(
+            shortcuts, { shortcuts = it; DictationSettings.snippetsText = it },
+            label = { Text("Snippets") },
+            placeholder = { Text("One per line: what you say = what gets typed\nmy calendar link = https://…") },
             modifier = Modifier.fillMaxWidth(), minLines = 2,
         )
         Text(

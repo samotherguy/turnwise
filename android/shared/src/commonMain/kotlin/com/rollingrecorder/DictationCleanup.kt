@@ -45,6 +45,28 @@ object DictationCleanup {
         return t
     }
 
+    /**
+     * Snippets: lines "what you say = what gets typed". A dictation that is only the trigger becomes the text;
+     * a trigger inside a longer dictation is replaced where it stands. Runs last, so nothing rewrites the text.
+     */
+    fun expand(text: String, snippets: String): String {
+        val pairs = snippets.lines().mapNotNull { line ->
+            val i = line.indexOf('=')
+            if (i <= 0) null else line.substring(0, i).trim().takeIf { it.isNotEmpty() }?.let { it to line.substring(i + 1).trim() }
+        }.filter { it.second.isNotEmpty() }
+        if (pairs.isEmpty()) return text
+        val bare = { s: String -> s.lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim() }
+        pairs.firstOrNull { bare(it.first) == bare(text) }?.let { return it.second }
+        var t = text
+        for ((say, typed) in pairs) {
+            val words = bare(say).split(" ").filter { it.isNotEmpty() }.joinToString("""[\s,.-]+""") { Regex.escape(it) }
+            if (words.isEmpty()) continue
+            // A full stop after it would stick to a link or an address; drop it ("?" and "!" stay).
+            t = t.replace(Regex("""(?i)(?<![\p{L}\p{N}])""" + words + """(?![\p{L}\p{N}])\.?""")) { typed }
+        }
+        return t
+    }
+
     /** A word list line "wrong -> right" (or "wrong → right") is a fix; anything else is a word to spell your way. */
     private val arrow = Regex("""\s*(->|→|=>)\s*""")
 

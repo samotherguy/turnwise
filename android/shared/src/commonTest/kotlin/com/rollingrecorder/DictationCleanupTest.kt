@@ -23,4 +23,8 @@ class DictationCleanupTest {
         DictationCleanup.rules("deploy it on kuber netties with turn wise.", DictationContext(), listOf("kuber netties -> Kubernetes", "Turnwise")),
     )
     @Test fun targetsDropTheWrongHalf() = assertEquals(listOf("Kubernetes", "QRM"), DictationCleanup.targets(listOf("kuber netties → Kubernetes", "QRM")))
+    private val snip = "my calendar link = https://cal.example/me?x=1\nsign off = Thanks,\nA"
+    @Test fun snippetAlone() = assertEquals("https://cal.example/me?x=1", DictationCleanup.expand("My calendar link.", snip))
+    @Test fun snippetInside() = assertEquals("Book here: https://cal.example/me?x=1", DictationCleanup.expand("Book here: my calendar link.", snip))
+    @Test fun noSnippets() = assertEquals("Hello.", DictationCleanup.expand("Hello.", ""))
 }

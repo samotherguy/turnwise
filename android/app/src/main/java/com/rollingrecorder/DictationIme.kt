@@ -268,11 +268,12 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
             }
             if (text == null) text = if (settings.language.startsWith("hi")) Hinglish.latin(heard) else heard
             if (g != generation) return@launch          // cancelled while it was being written
-            val final = DictationCleanup.rules(text, ctx, settings.words)
+            val final = DictationCleanup.expand(DictationCleanup.rules(text, ctx, settings.words), settings.snippetsText)
             phase = Phase.IDLE
             live = ""
             when {
                 final.isNotBlank() -> {
+                    settings.remember(final)
                     val ic = currentInputConnection
                     val before = ic?.getTextBeforeCursor(1, 0)?.toString().orEmpty()
                     val gap = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
@@ -386,7 +387,10 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         }
     }
 
-    /** Sends the utterance to the server; null if it is away, busy, or slower than six seconds. */
+    /**
+     * Sends the utterance to the server; null if it is away, busy, or too slow. "Warming" (503: its speech model
+     * had gone idle and is loading) is asked again every 1.5 s for up to 9 s, since the server's text is much better.
+     */
     private fun server(pcm: ByteArray, ctx: DictationContext, style: String): String? {
         val base = settings.turnwiseUrl.trimEnd('/')
         if (!base.startsWith("http")) return null
@@ -403,15 +407,21 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         w("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
         body.write(wav(pcm))
         w("\r\n--$boundary--\r\n")
-        return try {
-            val c = URL("$base/api/dictate").openConnection() as HttpURLConnection
-            c.requestMethod = "POST"; c.connectTimeout = 3000; c.readTimeout = 6000; c.doOutput = true
-            c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            c.outputStream.use { it.write(body.toByteArray()) }
-            if (c.responseCode != 200) { Log.i(TAG, "server answered ${c.responseCode}"); null }
-            else JSONObject(c.inputStream.bufferedReader().readText()).optString("text").ifBlank { null }
-        } catch (e: IOException) {
-            Log.i(TAG, "server: $e"); null
+        val until = System.currentTimeMillis() + 9_000
+        while (true) {
+            try {
+                val c = URL("$base/api/dictate").openConnection() as HttpURLConnection
+                c.requestMethod = "POST"; c.connectTimeout = 3000; c.readTimeout = 6000; c.doOutput = true
+                c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                c.outputStream.use { it.write(body.toByteArray()) }
+                val code = c.responseCode
+                if (code == 200) return JSONObject(c.inputStream.bufferedReader().readText()).optString("text").ifBlank { null }
+                Log.i(TAG, "server answered $code")
+                if (code != 503 || System.currentTimeMillis() + 1500 > until) return null
+            } catch (e: IOException) {
+                Log.i(TAG, "server: $e"); return null
+            }
+            Thread.sleep(1500)
         }
     }
 }
