@@ -144,6 +144,23 @@ object IosListener {
     }
     private fun main(block: () -> Unit) = dispatch_async(dispatch_get_main_queue(), block)
 
+    private var lastBatteryLog = 0L
+    /** Every 10 minutes while listening, the battery level and whether it is charging, for battery tests. */
+    private fun logBattery() {
+        if (nowMs() - lastBatteryLog < 600_000) return
+        lastBatteryLog = nowMs()
+        val d = platform.UIKit.UIDevice.currentDevice
+        d.batteryMonitoringEnabled = true
+        val level = d.batteryLevel
+        val state = when (d.batteryState) {
+            platform.UIKit.UIDeviceBatteryState.UIDeviceBatteryStateCharging -> "charging"
+            platform.UIKit.UIDeviceBatteryState.UIDeviceBatteryStateFull -> "full"
+            platform.UIKit.UIDeviceBatteryState.UIDeviceBatteryStateUnplugged -> "on battery"
+            else -> "unknown"
+        }
+        log("battery ${if (level < 0) "?" else "${(level * 100).toInt()}%"} ($state)")
+    }
+
     /** Closed chunks, oldest first, with their loudness. */
     fun chunks(): List<Blocks.Span> =
         (NSFileManager.defaultManager.contentsOfDirectoryAtPath(dir, null) ?: emptyList<Any>())
@@ -274,7 +291,7 @@ object IosListener {
                 val channels = f.processingFormat.channelCount.toInt()
                 closeChunk()
                 openChunk(channels)
-                main { tick++; prune() }
+                main { tick++; prune(); logBattery() }
             }
         } finally { lock.unlock() }
     }
