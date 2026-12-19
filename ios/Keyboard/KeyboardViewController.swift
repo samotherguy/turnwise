@@ -30,6 +30,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         model.showsGlobe = needsInputModeSwitchKey
         model.fullAccess = hasFullAccess
+        model.undoText = ""
         model.refresh(insert: false)
     }
 
@@ -63,6 +64,13 @@ final class KeyboardModel: ObservableObject {
     /// Whether the app is holding the microphone for us, refreshed by the poll.
     @Published var sessionAlive = DictationShared.read().alive
     private var lastInserted = DictationShared.read().id
+    /// The last dictation as typed, so Undo can take it out again; cleared once you type or talk again.
+    @Published var undoText = ""
+    /// When listening and writing began, for the timer and the "taking longer" notice.
+    @Published var startedAt = Date()
+    @Published var workingSince = Date()
+    /// Where the Tap to talk button is, in the keyboard's coordinates (hold to talk is watched from the whole keyboard).
+    var pill = CGRect.zero
     private var poll: Timer?
     private let tick = UIImpactFeedbackGenerator(style: .light)
 
@@ -75,7 +83,8 @@ final class KeyboardModel: ObservableObject {
         let s = DictationShared.read()
         let stuck = (s.phase == .listening || s.phase == .working) && DictationShared.age() > 15
         if !s.alive || stuck { return openApp() }
-        phase = .listening; note = ""; level = 0; live = ""
+        phase = .listening; note = ""; level = 0; live = ""; undoText = ""
+        startedAt = Date()
         DictationShared.post(DictationShared.startNote)
         // If iOS closed Turnwise since the session began, nobody answers: open it again.
         Task { @MainActor in
@@ -89,6 +98,7 @@ final class KeyboardModel: ObservableObject {
         guard phase == .listening else { return }
         tick.impactOccurred()
         phase = .working
+        workingSince = Date()
         DictationShared.writeContext(context())
         DictationShared.post(DictationShared.stopNote)
         startPolling()
@@ -161,6 +171,8 @@ final class KeyboardModel: ObservableObject {
                 let before = proxy.documentContextBeforeInput ?? ""
                 let gap = before.isEmpty || before.hasSuffix(" ") || before.hasSuffix("\n") ? "" : " "
                 proxy.insertText(gap + s.text)
+                undoText = gap + s.text
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
                 // Say where it came from only when it isn't the usual place.
                 note = s.detail.contains("unavailable") ? "Server didn't answer, so this phone transcribed it" : ""
             }
@@ -178,12 +190,24 @@ final class KeyboardModel: ObservableObject {
         }
     }
 
+    /// Takes the last dictation back out, if it is still just before the cursor.
+    func undo() {
+        tick.impactOccurred()
+        if let proxy = controller?.textDocumentProxy, !undoText.isEmpty,
+           (proxy.documentContextBeforeInput ?? "").hasSuffix(undoText) {
+            for _ in undoText { proxy.deleteBackward() }
+        }
+        undoText = ""; note = ""
+    }
+
     func type(_ text: String) {
+        undoText = ""
         tick.impactOccurred(intensity: 0.5)
         controller?.textDocumentProxy.insertText(text)
     }
 
     func deleteBackward() {
+        undoText = ""
         tick.impactOccurred(intensity: 0.5)
         controller?.textDocumentProxy.deleteBackward()
     }
@@ -199,18 +223,41 @@ private let specialFill = Color(UIColor { $0.userInterfaceStyle == .dark ? UICol
 struct KeyboardView: View {
     @ObservedObject var model: KeyboardModel
 
+    @State private var pressedAt: Date?
+
     var body: some View {
         Group {
             if model.phase == .listening || model.phase == .working { listening } else { idle }
         }
         .animation(.easeInOut(duration: 0.18), value: model.phase)
+        .coordinateSpace(name: "keyboard")
+        // Tap to talk: talk until ✓. Hold it: talk while held, let go to finish (push to talk). Watched here,
+        // not on the button, because the button gives way to the listening view as soon as it is pressed.
+        .simultaneousGesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("keyboard"))
+            .onChanged { g in
+                guard pressedAt == nil, model.phase == .idle, model.pill.contains(g.startLocation) else { return }
+                pressedAt = Date()
+                model.talk()
+            }
+            .onEnded { _ in
+                defer { pressedAt = nil }
+                if let t = pressedAt, Date().timeIntervalSince(t) > 0.6, model.phase == .listening { model.done() }
+            })
     }
 
     private var idle: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top) {
                 Group {
-                    if model.note.isEmpty && model.sessionAlive {
+                    if !model.undoText.isEmpty && model.note.isEmpty {
+                        // Wispr-style: one tap takes the whole dictation back out.
+                        Button(action: model.undo) {
+                            Text("Undo").fontWeight(.semibold).foregroundStyle(.primary)
+                                .padding(.horizontal, 14).padding(.vertical, 6)
+                                .background(Color(.systemBackground), in: Capsule())
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("Undo the last dictation")
+                    } else if model.note.isEmpty && model.sessionAlive {
                         // The session is on: say so, with a way to switch the microphone off.
                         Button(action: model.endSession) {
                             HStack(spacing: 6) {
@@ -235,18 +282,22 @@ struct KeyboardView: View {
             Spacer(minLength: 0)
             HStack(spacing: 12) {
                 Cat(name: "ramona", pose: "sit")
-                Button(action: model.talk) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "waveform").font(.system(size: 19, weight: .semibold)).foregroundStyle(green)
-                        Text("Tap to talk").font(.system(size: 18, weight: .semibold))
-                    }
-                    .foregroundStyle(Color(.systemBackground))
-                    .frame(width: 196, height: 58)
-                    .background(Color.primary, in: Capsule())
-                    .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                // The press is handled by KeyboardView's gesture (tap, or hold to talk); this only draws it.
+                HStack(spacing: 10) {
+                    Image(systemName: "waveform").font(.system(size: 19, weight: .semibold)).foregroundStyle(green)
+                    Text("Tap to talk").font(.system(size: 18, weight: .semibold))
                 }
-                .buttonStyle(Pressable())
-                .accessibilityLabel("Dictate")
+                .foregroundStyle(Color(.systemBackground))
+                .frame(width: 196, height: 58)
+                .background(Color.primary, in: Capsule())
+                .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                .background(GeometryReader { g in
+                    Color.clear.onAppear { model.pill = g.frame(in: .named("keyboard")) }
+                        .onChange(of: g.frame(in: .named("keyboard"))) { _, f in model.pill = f }
+                })
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Dictate").accessibilityAddTraits(.isButton)
+                .accessibilityAction { model.talk() }
                 Cat(name: "frito", pose: "sit")
             }
             Spacer(minLength: 0)
@@ -285,8 +336,12 @@ struct KeyboardView: View {
                 VStack(spacing: 10) {
                     Waveform(level: model.level, working: model.phase == .working)
                         .frame(width: 150, height: 48)
-                    Text(model.phase == .working ? "Writing it down" : "Listening")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    TimelineView(.periodic(from: .now, by: 0.5)) { t in
+                        let secs = max(0, Int(t.date.timeIntervalSince(model.startedAt)))
+                        Text(model.phase != .working ? String(format: "Listening  %d:%02d", secs / 60, secs % 60)
+                             : t.date.timeIntervalSince(model.workingSince) > 4 ? "Taking longer than usual…" : "Writing it down")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).monospacedDigit()
+                    }
                 }
                 .contentShape(Rectangle())
             }

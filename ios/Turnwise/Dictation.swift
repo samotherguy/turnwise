@@ -26,6 +26,8 @@ final class DictationService {
     private var engine: AVAudioEngine?
     private var state = DictationShared.read()
     private var expiry: Task<Void, Never>?
+    /// Like Wispr Flow, one dictation ends by itself after five minutes.
+    private var autoStop: Task<Void, Never>?
     private let capture = Capture()
 
     func install() {
@@ -131,6 +133,12 @@ final class DictationService {
         do { try attachMicrophone() } catch { return fail("The microphone is busy: \(error.localizedDescription)") }
         extend()
         capture.begin(locale: Self.locale, words: Self.words)
+        autoStop?.cancel()
+        autoStop = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(300))
+            guard !Task.isCancelled else { return }
+            await self?.stopUtterance()
+        }
         state.phase = .listening
         state.detail = "Listening"
         DictationShared.write(state)
@@ -138,10 +146,12 @@ final class DictationService {
 
     private func stopUtterance() async {
         guard state.phase == .listening else { return }
+        autoStop?.cancel()
         state.phase = .working
         state.detail = "Transcribing"
         DictationShared.write(state)
         let (wav, device) = capture.end()
+        NSLog("Turnwise dictation: engine %@, %d bytes of audio", DictationSettings.shared.engine, wav?.count ?? 0)
         let context = DictationShared.readContext()
         var text = ""
         var used = "this phone"
@@ -175,6 +185,7 @@ final class DictationService {
 
     /// The keyboard's ✕: throw the recording away.
     private func cancelUtterance() {
+        autoStop?.cancel()
         guard state.phase == .listening || state.phase == .working else { return }
         _ = capture.end()
         DictationShared.writeLive("")
@@ -246,11 +257,21 @@ final class DictationService {
         var req = URLRequest(url: url, timeoutInterval: serverTimeout)
         req.httpMethod = "POST"
         req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        guard let (data, resp) = try? await URLSession.shared.upload(for: req, from: body),
-              (resp as? HTTPURLResponse)?.statusCode == 200,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let text = json["text"] as? String else { return nil }
-        return text
+        // "Warming" (503): the server's speech model had gone idle and is loading. Its text is much better than
+        // the phone's, so ask again every 1.5 s for up to 9 s (same as Android).
+        let until = Date().addingTimeInterval(9)
+        while true {
+            guard let (data, resp) = try? await URLSession.shared.upload(for: req, from: body) else { return nil }
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 200 {
+                guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let text = json["text"] as? String else { return nil }
+                return text
+            }
+            NSLog("Turnwise dictation: server answered %d", code)
+            if code != 503 || Date().addingTimeInterval(1.5) > until { return nil }
+            try? await Task.sleep(for: .seconds(1.5))
+        }
     }
 }
 
