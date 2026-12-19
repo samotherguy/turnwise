@@ -49,6 +49,21 @@ enum DictationShared {
         return d.withUnsafeBytes { $0.load(as: Float.self) }
     }
 
+    private static var contextFile: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("dictation-context.json")
+    }
+
+    /// Written by the keyboard just before it asks for the text: where it goes and what comes before it.
+    static func writeContext(_ c: DictationContext) {
+        guard let f = contextFile, let d = try? JSONEncoder().encode(c) else { return }
+        try? d.write(to: f, options: .atomic)
+    }
+
+    static func readContext() -> DictationContext {
+        guard let f = contextFile, let d = try? Data(contentsOf: f), let c = try? JSONDecoder().decode(DictationContext.self, from: d) else { return DictationContext() }
+        return c
+    }
+
     static func read() -> State {
         guard let f = file, let data = try? Data(contentsOf: f), let s = try? JSONDecoder().decode(State.self, from: data) else { return State() }
         return s

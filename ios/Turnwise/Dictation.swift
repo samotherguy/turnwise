@@ -1,6 +1,9 @@
 import AVFoundation
 import Shared
 import Speech
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 
 /// Dictation for the Turnwise keyboard, run inside the app because a keyboard may not use the microphone.
 ///
@@ -27,6 +30,10 @@ final class DictationService {
         DictationShared.observe(DictationShared.startNote) { [weak self] in self?.startUtterance() }
         DictationShared.observe(DictationShared.stopNote) { [weak self] in Task { await self?.stopUtterance() } }
         DictationShared.observe(DictationShared.cancelNote) { [weak self] in self?.cancelUtterance() }
+        // Settings says whether the smart clean-up can run on this phone.
+        var smart = false
+        if #available(iOS 26, *) { smart = SystemLanguageModel.default.availability == .available }
+        UserDefaults.standard.set(smart, forKey: "dictation_smart_on_phone")
     }
 
     // MARK: Session
@@ -42,6 +49,12 @@ final class DictationService {
         state.detail = "Ready"
         DictationShared.write(state)
         if #available(iOS 26, *) { Task { await OnDevice.prepare(locale: Self.locale) } }
+        if DictationSettings.shared.engine == "server", let url = URL(string: Self.serverURL + "/api/dictate/warm") {
+            // Load the server's speech model and wake its language model now, not on the first word.
+            var req = URLRequest(url: url, timeoutInterval: 5)
+            req.httpMethod = "POST"
+            Task.detached { _ = try? await URLSession.shared.data(for: req) }
+        }
     }
 
     private func extend() {
@@ -103,7 +116,7 @@ final class DictationService {
         guard state.alive else { return fail("Open Turnwise from the keyboard first.") }
         do { try attachMicrophone() } catch { return fail("The microphone is busy: \(error.localizedDescription)") }
         extend()
-        capture.begin(locale: Self.locale)
+        capture.begin(locale: Self.locale, words: Self.words)
         state.phase = .listening
         state.detail = "Listening"
         DictationShared.write(state)
@@ -115,13 +128,19 @@ final class DictationService {
         state.detail = "Transcribing"
         DictationShared.write(state)
         let (wav, device) = capture.end()
+        let context = DictationShared.readContext()
         var text = ""
         var used = "this phone"
         if DictationSettings.shared.engine == "server", let wav {
-            if let t = await Self.server(wav: wav) { text = t; used = "server" } else { used = "this phone (server unavailable)" }
+            if let t = await Self.server(wav: wav, context: context) { text = t; used = "server" } else { used = "this phone (server unavailable)" }
         }
-        if text.isEmpty { text = await device() }
-        text = Self.tidy(text)
+        if text.isEmpty {
+            text = await device()
+            if DictationSettings.shared.language.hasPrefix("hi") { text = Hinglish.shared.latin(text: text) }
+            if !text.isEmpty, let smart = await Self.smartCleanup(text, context: context) { text = smart }
+        }
+        // Always last, whichever path the text took: your words spelt your way, fitted to the cursor.
+        text = DictationCleanup.rules(text, context: context, words: Self.words)
         extend()
         state.id += 1
         state.text = text
@@ -157,13 +176,27 @@ final class DictationService {
 
     private static var locale: Locale { Locale(identifier: DictationSettings.shared.language) }
 
-    private static func tidy(_ raw: String) -> String {
-        var t = raw
-        if DictationSettings.shared.language.hasPrefix("hi") { t = Hinglish.shared.latin(text: t) }
-        // Fillers the recogniser writes out; the server's clean-up pass does more than this.
-        t = t.replacingOccurrences(of: #"(?i)\b(um+|uh+|erm+|hmm+)\b[,.]?\s*"#, with: "", options: .regularExpression)
-        t = t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
-        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static var words: [String] { DictationSettings.shared.words }
+    private static var style: String { DictationSettings.shared.style }
+
+    /// Apple's on-device language model (iPhones with Apple Intelligence): the same clean-up the server does.
+    /// Nil when the phone can't run it, it takes too long, or its answer lost part of what was said.
+    private static func smartCleanup(_ raw: String, context: DictationContext) async -> String? {
+        guard #available(iOS 26, *), SystemLanguageModel.default.availability == .available else { return nil }
+        let instructions = DictationCleanup.prompt(style: style, context: context, words: words)
+        let answer = await withTaskGroup(of: String?.self) { group in
+            group.addTask {
+                let session = LanguageModelSession(instructions: instructions)
+                return try? await session.respond(to: raw).content
+            }
+            group.addTask { try? await Task.sleep(for: .seconds(4)); return nil }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard let answer = answer?.trimmingCharacters(in: .whitespacesAndNewlines),
+              DictationCleanup.plausible(answer, raw: raw) else { return nil }
+        return answer
     }
 
     private static var serverURL: String {
@@ -173,12 +206,19 @@ final class DictationService {
     }
 
     /// POST /api/dictate (see docs/specs/dictation-endpoint.md). Nil if the server is away, slow or lacks the route.
-    private static func server(wav: Data) async -> String? {
+    private static func server(wav: Data, context: DictationContext) async -> String? {
         guard !serverURL.isEmpty, let url = URL(string: serverURL + "/api/dictate") else { return nil }
         let boundary = "turnwise-\(UUID().uuidString)"
         var body = Data()
         func field(_ s: String) { body.append(s.data(using: .utf8)!) }
-        field("--\(boundary)\r\nContent-Disposition: form-data; name=\"lang\"\r\n\r\n\(DictationSettings.shared.language)\r\n")
+        func text(_ name: String, _ value: String) {
+            field("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n")
+        }
+        text("lang", DictationSettings.shared.language)
+        text("style", style)
+        text("field", context.field)
+        if !context.before.isEmpty { text("before", context.before) }
+        if !words.isEmpty { text("words", words.joined(separator: "\n")) }
         field("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
         body.append(wav)
         field("\r\n--\(boundary)--\r\n")
@@ -204,11 +244,11 @@ final class Capture: @unchecked Sendable {
     private let wavFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
     private var device: AnyObject?   // OnDevice, iOS 26 and later
 
-    func begin(locale: Locale) {
+    func begin(locale: Locale, words: [String]) {
         lock.lock(); defer { lock.unlock() }
         pcm = Data()
         toWav = inputFormat.flatMap { AVAudioConverter(from: $0, to: wavFormat) }
-        if #available(iOS 26, *), let f = inputFormat { device = OnDevice(locale: locale, input: f) } else { device = nil }
+        if #available(iOS 26, *), let f = inputFormat { device = OnDevice(locale: locale, input: f, words: words) } else { device = nil }
         active = true
     }
 
@@ -299,7 +339,7 @@ final class OnDevice: @unchecked Sendable {
         } catch { dlog("asset error \(error)") }
     }
 
-    init(locale: Locale, input source: AVAudioFormat) {
+    init(locale: Locale, input source: AVAudioFormat, words: [String]) {
         self.source = source
         transcriber = DictationTranscriber(locale: locale, preset: .shortDictation)
         analyzer = SpeechAnalyzer(modules: [transcriber])
@@ -326,6 +366,12 @@ final class OnDevice: @unchecked Sendable {
             let best = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t], considering: source)
             dlog("best format \(String(describing: best))")
             self?.setFormat(best)
+            // Your words as hints, so the recogniser expects "Turnwise" rather than "turn wise".
+            if !words.isEmpty {
+                let hints = AnalysisContext()
+                hints.contextualStrings[.general] = words
+                try? await a.setContext(hints)
+            }
             // Start only once the model is in place; audio spoken meanwhile waits in the stream.
             do { try await a.start(inputSequence: stream) } catch { dlog("start error \(error)") }
         }

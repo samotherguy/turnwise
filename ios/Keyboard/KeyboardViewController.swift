@@ -86,6 +86,7 @@ final class KeyboardModel: ObservableObject {
         guard phase == .listening else { return }
         tick.impactOccurred()
         phase = .working
+        DictationShared.writeContext(context())
         DictationShared.post(DictationShared.stopNote)
         startPolling()
     }
@@ -94,6 +95,25 @@ final class KeyboardModel: ObservableObject {
         tick.impactOccurred()
         DictationShared.post(DictationShared.cancelNote)
         phase = .idle; note = ""; level = 0
+    }
+
+    /// What the text field tells a keyboard: the text before the cursor, and what kind of field it is.
+    /// (iOS doesn't tell a keyboard which app it is in, so the field kind is the best hint for tone.)
+    private func context() -> DictationContext {
+        guard let proxy = controller?.textDocumentProxy else { return DictationContext() }
+        let field: String
+        switch proxy.keyboardType {
+        case .emailAddress: field = "email address"
+        case .URL: field = "web address"
+        case .webSearch: field = "search"
+        default:
+            switch proxy.returnKeyType {
+            case .search, .google, .yahoo, .go: field = "search"
+            case .send: field = "message"
+            default: field = "text"
+            }
+        }
+        return DictationContext(before: String((proxy.documentContextBeforeInput ?? "").suffix(400)), field: field)
     }
 
     private func openApp() {

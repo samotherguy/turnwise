@@ -9,7 +9,7 @@ import datetime, hashlib, mimetypes, os, queue, re, shutil, subprocess, threadin
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -177,6 +177,24 @@ def by_hash(request: Request, h: str):
     if not nid:
         raise HTTPException(404)
     return {"id": nid}
+
+
+@app.post("/api/dictate")
+def dictate(file: UploadFile = File(...), lang: str = Form("en-IN"), style: str = Form("clean"), field: str = Form("text"),
+            before: str = Form(""), words: str = Form("")):
+    """The phone keyboard's dictation (docs/specs/dictation-endpoint.md). Keeps nothing."""
+    import dictate as dc
+    try:
+        return dc.dictate(file.file.read(), lang, style, field, before, [w.strip() for w in words.splitlines() if w.strip()])
+    except dc.Busy as e:
+        raise HTTPException(503, str(e))
+
+
+@app.post("/api/dictate/warm")
+def dictate_warm():
+    """Sent when the keyboard starts a session, so the models are ready by the first word."""
+    import dictate as dc
+    return dc.warm()
 
 
 @app.get("/api/folders")

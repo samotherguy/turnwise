@@ -13,11 +13,13 @@
 		265FB71A400FFC774F84F9A5 /* ramona_sit_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 476EB8E0049604AFA800E4AE /* ramona_sit_blink.png */; };
 		28F466F3339403F0E15EE75E /* ListenActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7043BCDA917F7B79662E2A32 /* ListenActivity.swift */; };
 		48252EEAE4A0A20933DB6FBD /* frito_alert.png in Resources */ = {isa = PBXBuildFile; fileRef = E8924F99B6B1F33AAB19A560 /* frito_alert.png */; };
+		48773D4AAB29E7242FC19AEF /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
 		4A14E2294B2351321EC506A1 /* ListenWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46299D8277481BD8D341304 /* ListenWidget.swift */; };
 		4C5DD228A14695657E2007CF /* frito_sit.png in Resources */ = {isa = PBXBuildFile; fileRef = DBFEE6A18E1F46A771263714 /* frito_sit.png */; };
 		4F1897E63CCF1F2E447EE613 /* ListenShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1F3886349E597331449072 /* ListenShared.swift */; };
 		575331139E5E13ACE0F3CF8E /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28EED01C588E2BC551E8E46 /* Dictation.swift */; };
 		58EF68FD3CD7618A81782C7B /* frito_alert_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 8645704051437AF4F0F57D9F /* frito_alert_blink.png */; };
+		86DA19EB9AAC3A4BA5FCC5D7 /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
 		8BABE323C37D4875A85B3B37 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC716AE9A92DBB0CA3665093 /* KeyboardViewController.swift */; };
 		8C8C2A870570052293847792 /* cats in Resources */ = {isa = PBXBuildFile; fileRef = BEFA23F6E602E6CE9F64C97B /* cats */; };
 		8CC8A4A18D547067980292F5 /* DictationShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */; };
@@ -26,6 +28,7 @@
 		8FFEC86D2160C80516E008FC /* ramona_sit.png in Resources */ = {isa = PBXBuildFile; fileRef = BA64F4742D2F72C874E0EEE4 /* ramona_sit.png */; };
 		907F37A8D79076A96AB4C9EE /* frito_think.png in Resources */ = {isa = PBXBuildFile; fileRef = DEC2E0897A364D9B408D5D48 /* frito_think.png */; };
 		A45ECAA0BF9B629F2F369D90 /* TurnwiseKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 78F37C4318CD03EB0E01297D /* TurnwiseKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		ABB8D59837BA42A596D232C1 /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
 		C7CDC7955C20E1FC1D3209CF /* ListenShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1F3886349E597331449072 /* ListenShared.swift */; };
 		CAEE9EF6C704C811ECB0D39F /* DictationShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */; };
 		CBE459C9FFB4A1B607B42FAF /* DictationShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */; };
@@ -100,6 +103,7 @@
 		F8ABE1B6E1811CBB14E68065 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FC1F3886349E597331449072 /* ListenShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenShared.swift; sourceTree = "<group>"; };
 		FC716AE9A92DBB0CA3665093 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		FD907749BF146AF2AA1175EF /* DictationCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationCleanup.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -152,6 +156,7 @@
 		4F70EA4C9A34D41D1B22029C /* Common */ = {
 			isa = PBXGroup;
 			children = (
+				FD907749BF146AF2AA1175EF /* DictationCleanup.swift */,
 				8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */,
 				7043BCDA917F7B79662E2A32 /* ListenActivity.swift */,
 				FC1F3886349E597331449072 /* ListenShared.swift */,
@@ -379,6 +384,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				86DA19EB9AAC3A4BA5FCC5D7 /* DictationCleanup.swift in Sources */,
 				8CC8A4A18D547067980292F5 /* DictationShared.swift in Sources */,
 				28F466F3339403F0E15EE75E /* ListenActivity.swift in Sources */,
 				4F1897E63CCF1F2E447EE613 /* ListenShared.swift in Sources */,
@@ -391,6 +397,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				575331139E5E13ACE0F3CF8E /* Dictation.swift in Sources */,
+				48773D4AAB29E7242FC19AEF /* DictationCleanup.swift in Sources */,
 				CAEE9EF6C704C811ECB0D39F /* DictationShared.swift in Sources */,
 				8E83983C205B0225EE8C1226 /* ListenActivity.swift in Sources */,
 				C7CDC7955C20E1FC1D3209CF /* ListenShared.swift in Sources */,
@@ -402,6 +409,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ABB8D59837BA42A596D232C1 /* DictationCleanup.swift in Sources */,
 				CBE459C9FFB4A1B607B42FAF /* DictationShared.swift in Sources */,
 				8BABE323C37D4875A85B3B37 /* KeyboardViewController.swift in Sources */,
 			);

@@ -1,6 +1,8 @@
 # Dictation endpoint (`POST /api/dictate`)
 
-The iPhone's Turnwise keyboard turns short bursts of speech into text and types it into whatever app is open. By default it transcribes on the phone with Apple's speech model. When the person sets "Transcribe on: Server" in Settings, the app sends each burst to this endpoint first and falls back to the phone if the server doesn't answer in time. The server is the better choice for mixed Hindi and English.
+The iPhone's Turnwise keyboard turns short bursts of speech into finished text and types it into whatever app is open. The aim is text you would have typed yourself: no "um"s, self-corrections applied, punctuation in place, lists where you listed things, and Hindi and English mixed freely.
+
+By default the phone does the work. It uses Apple's recogniser and, on iPhones that have it, Apple's on-device language model for the clean-up. Older phones get a simpler rule-based clean-up. When the person sets "Transcribe on: Server" in Settings, the app sends each burst here first and falls back to the phone if the server doesn't answer in time. The server is the better choice for Hinglish and for the full clean-up.
 
 The app already calls this route. Until the server has it, every request fails and the phone does the work.
 
@@ -8,29 +10,46 @@ The app already calls this route. Until the server has it, every request fails a
 
 `POST /api/dictate`, `multipart/form-data`, same authentication as the other `/api/*` routes.
 
-| Field  | What it holds |
-|--------|---------------|
-| `file` | The recording: WAV, 16 kHz, mono, 16-bit. Usually 2 to 30 seconds. |
-| `lang` | The language the person picked for the phone model: `en-IN` or `hi-IN`. A hint only; the server can ignore it. |
+| Field    | What it holds |
+|----------|---------------|
+| `file`   | The recording: WAV, 16 kHz, mono, 16-bit. Usually 2 to 30 seconds. |
+| `lang`   | The language picked for the phone's recogniser: `en-IN` or `hi-IN`. A hint only. |
+| `style`  | `clean` (default: the speaker's own wording, tidied), `formal` (polished, professional) or `casual` (chat-like). |
+| `field`  | Where the text goes, guessed from the text field: `message`, `text`, `search`, `email address` or `web address`. |
+| `before` | Optional. Up to 400 characters already in the field before the cursor. Use it to continue the sentence and match its tone. Never repeat it in the answer. |
+| `words`  | Optional. The person's own names and terms, one per line, spelt as they should appear. |
 
 ## Response
 
 `200` with JSON:
 
 ```json
-{ "text": "Can we meet tomorrow at four?", "raw": "um can we meet tomorrow at four", "ms": 840 }
+{ "text": "Can we meet tomorrow at 5 to go over the contract?", "raw": "um can we meet tomorrow at four no wait five to go over the uh contract", "ms": 840 }
 ```
 
 - `text`: what gets typed. Required.
 - `raw`: the transcript before clean-up. Optional, for debugging.
 - `ms`: server time spent. Optional.
 
-Anything other than a 200 with a `text` string counts as a failure and the phone takes over.
+Anything other than a 200 with a `text` string counts as a failure and the phone takes over. The phone then runs its own light pass over `text` (spelling of `words`, and a capital or lower-case first letter to fit `before`), so the server need not worry about those two.
+
+## Two steps on the server
+
+1. **Speech to text** with the same model the pipeline uses for meetings, so Hinglish comes out as well as it does in notes.
+2. **Clean-up** with the local language model the chat already uses. The app's own prompt for Apple's model is a good starting point: `DictationCleanup.prompt` in `ios/Common/DictationCleanup.swift`. In short:
+   - Keep every point the speaker made, in their order and words.
+   - Remove fillers, false starts and repeats.
+   - Apply self-corrections ("at four, no wait, five" becomes "at 5"; "scratch that" drops what came before it).
+   - Add punctuation and capitals, and write numbers and times as digits.
+   - Make a list only for three or more separate points or steps.
+   - Keep Hindi in Latin letters and never translate.
+   - Never add greetings, sign-offs or comments, and never answer a question that was dictated.
+   - Follow `style`. For `search`, `email address` and `web address` fields, no sentence punctuation.
+   - If the answer drops much of what was said, return the plain transcript instead. Small models sometimes answer the text or cut its start.
 
 ## What the app expects
 
-- **Speed.** The app waits 6 seconds, then gives up and uses the phone. A dictation request should not queue behind a meeting being processed.
-- **A warm model.** The pipeline unloads the speech model when idle and takes about 20 seconds to load it again, which is longer than the app waits. While dictation is in use the model needs to stay loaded, or there should be a small separate model kept loaded for this route.
-- **Light clean-up only.** Drop fillers (um, uh, hmm), fix punctuation and capitals. Do not rewrite or summarise.
+- **Speed.** The app waits 6 seconds in all, then gives up and uses the phone. Both steps together should take 2 to 3 seconds for a 10-second burst. A dictation request should not queue behind a meeting being processed.
+- **Warm models.** The pipeline unloads the speech model when idle and takes about 20 seconds to load it again, which is longer than the app waits. While dictation is in use, both models need to stay loaded, or this route needs small models of its own kept loaded.
 - **Hinglish in Latin script.** Hindi words come back written in English letters ("kal meeting hai"), not Devanagari, the same as the meeting transcripts.
-- **Nothing kept.** Dictation is not a note. Don't save the audio or the text, and don't list it anywhere in the notes.
+- **Nothing kept.** Dictation is not a note. Don't save the audio, the text, `before` or `words`, and don't list any of it in the notes.

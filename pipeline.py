@@ -402,14 +402,15 @@ def wake_llm(wait=300):
         time.sleep(3)
 
 
-def llm_messages(messages, schema, num_predict=None, temperature=0.1):
+def llm_messages(messages, schema, num_predict=None, temperature=0.1, timeout=1800, wake=True):
     import urllib.request
-    wake_llm()
+    if wake:
+        wake_llm()
     if LLM_BACKEND == "llamacpp":
         body = {"messages": messages, "temperature": temperature, "chat_template_kwargs": {"enable_thinking": False},
                 "response_format": {"type": "json_schema", "json_schema": {"name": "out", "strict": True, "schema": schema}}, **({"max_tokens": num_predict} if num_predict else {})}
         req = urllib.request.Request(OLLAMA + "/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=1800) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             res = json.loads(r.read())["choices"][0]
         if res["finish_reason"] == "length":
             raise ValueError(f"the model ran past {num_predict or NUM_CTX} tokens")
@@ -418,7 +419,7 @@ def llm_messages(messages, schema, num_predict=None, temperature=0.1):
     body = {"model": LLM_MODEL, "stream": False, "think": False, "keep_alive": "5m" if LLM_SHARES_GPU else -1, "format": schema,
             "options": opts, "messages": messages}
     req = urllib.request.Request(OLLAMA + "/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=1800) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         res = json.loads(r.read())
     if res.get("done_reason") == "length":   # it ran out of room mid-answer: a repetition loop, not a short reply
         raise ValueError(f"the model ran past {num_predict or NUM_CTX} tokens")
