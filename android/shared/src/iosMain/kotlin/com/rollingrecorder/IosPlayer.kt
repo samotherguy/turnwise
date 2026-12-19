@@ -46,8 +46,11 @@ class IosPlayer : Playback {
     private suspend fun load(n: Note, url: String) {
         unload()
         // Playback category: plays with the silent switch on, like a podcast app.
-        AVAudioSession.sharedInstance().setCategory(AVAudioSessionCategoryPlayback, null)
-        AVAudioSession.sharedInstance().setActive(true, null)
+        // Not while listening or recording: that would take the microphone away. Those sessions play too.
+        if (IosListener.status == Status.STOPPED && !IosCapture.active) {
+            AVAudioSession.sharedInstance().setCategory(AVAudioSessionCategoryPlayback, null)
+            AVAudioSession.sharedInstance().setActive(true, null)
+        }
         val item = AVPlayerItem(uRL = NSURL(string = url))
         val p = AVPlayer(playerItem = item)
         var waited = 0

@@ -1,0 +1,3 @@
+// The widget extension: the app's settings, with its own bundle id under the app's.
+#include "Config.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_ID).widget

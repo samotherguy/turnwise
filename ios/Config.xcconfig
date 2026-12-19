@@ -2,6 +2,7 @@
 // made from Signing.xcconfig.example; without it the app still builds for the simulator.
 CODE_SIGN_STYLE = Automatic
 DEVELOPMENT_TEAM =
-PRODUCT_BUNDLE_IDENTIFIER = com.rollingrecorder.turnwise
+APP_BUNDLE_ID = com.rollingrecorder.turnwise
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_ID)
 
 #include? "Signing.xcconfig"

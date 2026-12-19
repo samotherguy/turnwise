@@ -13,13 +13,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** One MediaPlayer with Compose-observable state. Plays preview renders, saved clips and Turnwise notes. */
-class PreviewPlayer(private val context: Context) : Playback {
+class PreviewPlayer(private val context: Context) : Playback, ClipPreview {
     private var mp: MediaPlayer? = null
     private var file: File? = null
 
-    var title by mutableStateOf("")
+    override var title by mutableStateOf("")
         private set
-    var ready by mutableStateOf(false)
+    override var ready by mutableStateOf(false)
         private set
     override var playing by mutableStateOf(false)
         private set
@@ -107,7 +107,7 @@ class PreviewPlayer(private val context: Context) : Playback {
         if (p.isPlaying) { p.pause(); playing = false } else { p.start(); playing = true }
     }
 
-    fun playFrom(ms: Long) {
+    override fun playFrom(ms: Long) {
         val p = mp ?: return
         val at = clamp(ms)
         p.seekTo(at.toInt())

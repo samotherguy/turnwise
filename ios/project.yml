@@ -3,7 +3,7 @@ name: Turnwise
 options:
   bundleIdPrefix: com.rollingrecorder
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "18.0"
 settings:
   base:
     ENABLE_USER_SCRIPT_SANDBOXING: NO   # the Gradle phase writes outside the sandbox
@@ -13,6 +13,7 @@ targets:
     platform: iOS
     sources:
       - Turnwise
+      - Common
       # The cat renders, shared with the Android app (android/cats/README.md).
       - path: ../android/app/src/main/assets/cats
         type: folder
@@ -20,10 +21,20 @@ targets:
     configFiles:
       Debug: Config.xcconfig
       Release: Config.xcconfig
+    dependencies:
+      - target: TurnwiseWidget
+    entitlements:
+      path: Turnwise/Turnwise.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(APP_BUNDLE_ID)]
     info:
       path: Turnwise/Info.plist
       properties:
         CFBundleDisplayName: Turnwise
+        TurnwiseAppGroup: group.$(APP_BUNDLE_ID)
+        CFBundleURLTypes:
+          - CFBundleURLName: listen
+            CFBundleURLSchemes: [turnwise]
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
         NSMicrophoneUsageDescription: Turnwise records meetings on this phone and sends them to your Turnwise server to transcribe.
@@ -57,3 +68,26 @@ targets:
             url=$(grep -E "^$key\.url=" "$props" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')
             printf '%s' "${url%/}" > "$res/$key-url.txt"
           done
+  TurnwiseWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Common]
+    configFiles:
+      Debug: WidgetConfig.xcconfig
+      Release: WidgetConfig.xcconfig
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(APP_BUNDLE_ID)]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Turnwise
+        TurnwiseAppGroup: group.$(APP_BUNDLE_ID)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"

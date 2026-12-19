@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Settings
@@ -63,6 +64,7 @@ private const val TAB_NOTES = 0
 private const val TAB_RECORD = 1
 private const val TAB_ASK = 2
 private const val TAB_SETTINGS = 3
+private const val TAB_LISTEN = 4
 
 /**
  * The iOS app's root, called from Swift. The addresses are written into the app at build time from
@@ -76,6 +78,11 @@ fun MainViewController(turnwiseUrl: String, wakerUrl: String): UIViewController 
     remember { Waker.configure({ prefs.turnwiseUrl }, { prefs.wakerUrl }) }
     val player = remember { IosPlayer() }
     val capture = remember { IosCapture() }
+    val preview = remember { IosClipPlayer() }
+    val listenUi = remember { ListenUi() }
+    // Listening was on when the app last ran: iOS cannot restart it by itself, so opening the app does.
+    LaunchedEffect(Unit) { IosListener.resumeIfWanted() }
+    LaunchedEffect(Unit) { ListenCommands.watch() }
     val snackbar = remember { SnackbarHostState() }
     val stack = remember { mutableStateListOf<Screen>() }
     var tab by remember { mutableIntStateOf(TAB_NOTES) }
@@ -95,7 +102,7 @@ fun MainViewController(turnwiseUrl: String, wakerUrl: String): UIViewController 
                 // Hidden on the note being played: its own transport is on screen.
                 if ((stack.lastOrNull() as? Screen.NoteS)?.id != player.note?.id) MiniPlayer(player) { id, at -> push(Screen.NoteS(id, at)) }
                 NavigationBar(containerColor = Panel) {
-                    listOf(Triple("Notes", Icons.Rounded.Notes, TAB_NOTES), Triple("Record", Icons.Rounded.Mic, TAB_RECORD), Triple("Ask", Icons.AutoMirrored.Rounded.Chat, TAB_ASK), Triple("Settings", Icons.Rounded.Settings, TAB_SETTINGS))
+                    listOf(Triple("Notes", Icons.Rounded.Notes, TAB_NOTES), Triple("Listen", Icons.Rounded.Hearing, TAB_LISTEN), Triple("Record", Icons.Rounded.Mic, TAB_RECORD), Triple("Ask", Icons.AutoMirrored.Rounded.Chat, TAB_ASK), Triple("Settings", Icons.Rounded.Settings, TAB_SETTINGS))
                         .forEach { (label, icon, i) ->
                             NavigationBarItem(
                                 selected = tab == i && stack.isEmpty(),
@@ -135,6 +142,7 @@ fun MainViewController(turnwiseUrl: String, wakerUrl: String): UIViewController 
                                 openNote = { id, at -> push(Screen.NoteS(id, at)) },
                                 openChat = { pop(); push(Screen.ChatS(it)) },
                             )
+                            TAB_LISTEN -> ListenScreen(server, listenUi, preview, snackbar, pad, openNote = { push(Screen.NoteS(it)) })
                             TAB_RECORD -> RecordScreen(server, capture, snackbar, pad, openNote = { push(Screen.NoteS(it)) })
                             TAB_ASK -> ChatsScreen(null, server, snackbar, pad, back = null, openChat = { push(Screen.ChatS(it)) })
                             TAB_SETTINGS -> ClientSettingsScreen(server, prefs, pad, onServerChanged = { PollCache.clear(); player.unload(); url = it })

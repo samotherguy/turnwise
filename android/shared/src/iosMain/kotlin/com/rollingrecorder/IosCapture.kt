@@ -67,6 +67,10 @@ import kotlin.math.pow
  */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 class IosCapture : Capture {
+    companion object {
+        /** True while the Record tab is recording, so the listener and players leave the session alone. */
+        var active = false; private set
+    }
     override var recording by mutableStateOf(false); private set
     override var paused by mutableStateOf(false); private set
     override var elapsedSec by mutableDoubleStateOf(0.0); private set
@@ -147,7 +151,7 @@ class IosCapture : Capture {
         }
         r.meteringEnabled = true
         if (!r.record()) throw IllegalStateException("Could not start recording")
-        recorder = r; current = path
+        recorder = r; current = path; active = true
         recording = true; paused = false; elapsedSec = 0.0; level = 0f
     }
 
@@ -163,9 +167,11 @@ class IosCapture : Capture {
     override fun stop(): Pending? {
         val r = recorder ?: return null
         r.stop()
-        recorder = null; recording = false; paused = false; level = 0f
+        recorder = null; recording = false; paused = false; level = 0f; active = false
         val path = current; current = null
-        AVAudioSession.sharedInstance().setActive(false, null)
+        // The listener keeps the microphone: give it back its own session settings.
+        if (IosListener.status != Status.STOPPED) runCatching { IosListener.activateSession() }
+        else AVAudioSession.sharedInstance().setActive(false, null)
         version++
         return pending().firstOrNull { it.path == path }
     }

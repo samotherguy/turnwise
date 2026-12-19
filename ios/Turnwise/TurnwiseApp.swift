@@ -1,13 +1,55 @@
 import Shared
 import SwiftUI
+import WidgetKit
 
-// The whole UI is Compose, from the shared Kotlin module; this is only the window around it.
+// The whole UI is Compose, from the shared Kotlin module; this is the window around it, plus the
+// link between the listener and its widget and Control Center button (WidgetKit is Swift only).
 @main
 struct TurnwiseApp: App {
+    @Environment(\.scenePhase) private var phase
+
+    init() { ListenBridge.shared.install() }
+
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea()
+                .onOpenURL { ListenBridge.shared.open($0) }
         }
+        .onChange(of: phase) { _, p in if p == .active { ListenBridge.shared.runPending() } }
+    }
+}
+
+/// Carries commands from the widget to the listener, and the listener's state back to the widget.
+final class ListenBridge {
+    static let shared = ListenBridge()
+    private let defaults = UserDefaults(suiteName: ListenShared.group)
+
+    func install() {
+        ListenCommands.shared.onState = { [weak self] on in self?.publish(on.boolValue) }
+        // Stop from the widget while the app listens in the background.
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), nil,
+            { _, _, _, _, _ in DispatchQueue.main.async { ListenBridge.shared.runPending() } },
+            ListenShared.notification as CFString, nil, .deliverImmediately)
+        publish(ListenCommands.shared.listening)
+    }
+
+    func open(_ url: URL) {
+        guard url.scheme == "turnwise", url.host == "listen" else { return }
+        if url.path == "/start" { ListenCommands.shared.start() }
+        if url.path == "/stop" { ListenCommands.shared.stop() }
+    }
+
+    func runPending() {
+        guard let cmd = defaults?.string(forKey: ListenShared.commandKey) else { return }
+        defaults?.removeObject(forKey: ListenShared.commandKey)
+        if cmd == "stop" { ListenCommands.shared.stop() } else if cmd == "start" { ListenCommands.shared.start() }
+    }
+
+    private func publish(_ on: Bool) {
+        defaults?.set(on, forKey: ListenShared.listeningKey)
+        WidgetCenter.shared.reloadAllTimelines()
+        ControlCenter.shared.reloadAllControls()
     }
 }
 

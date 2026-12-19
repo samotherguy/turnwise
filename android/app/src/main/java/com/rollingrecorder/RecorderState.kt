@@ -2,8 +2,6 @@ package com.rollingrecorder
 
 import kotlinx.coroutines.flow.MutableStateFlow
 
-enum class Status { STOPPED, STARTING, RECORDING, PAUSED, RETRYING, CALL }
-
 /** The chunk being written right now: its start and loudness per second so far. */
 class LiveChunk(val startMs: Long, val levels: ByteArray)
 

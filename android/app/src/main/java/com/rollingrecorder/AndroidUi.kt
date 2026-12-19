@@ -26,8 +26,6 @@ import java.util.Locale
 
 // Android-only pieces of the UI kit; the shared ones are in the shared module's Ui.kt.
 
-fun clock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
-
 /** "Clip_2026-10-27_1030_58min.m4a" reads as "27 Oct 10:30"; anything else is shown as named. */
 fun clipTitle(name: String): String {
     val m = Regex("""(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})""").find(name) ?: return name.removeSuffix(".m4a")
