@@ -25,3 +25,14 @@ The first build runs `./gradlew :shared:embedAndSignAppleFrameworkForXcode`, whi
 ## Testing on the simulator
 
 The simulator uses the Mac's network, so it reaches the server when the Mac is on the tailnet. `./gradlew :shared:iosSimulatorArm64Test` runs the shared unit tests in a stripped-down simulator process that cannot make HTTPS connections at all; test anything that talks to the server in the app itself.
+
+## Running on an iPhone
+
+Signing needs an Apple ID in Xcode. A paid Apple Developer account lasts a year; a free Apple ID ("Personal Team") works too, but the app stops opening after 7 days until it is installed again.
+
+1. Xcode › Settings › Accounts: add your Apple ID.
+2. `cp Signing.xcconfig.example Signing.xcconfig` and put in your team ID (shown under your account in that same window). The file is gitignored. Change the bundle identifier there if Xcode says it is taken.
+3. On the iPhone: Settings › Privacy & Security › Developer Mode, turn it on and restart. Connect it to the Mac with a cable, unlock it and tap Trust.
+4. `./run-on-iphone.sh` builds, signs, installs and opens the app. The first time, the iPhone may refuse to open it until you trust the developer under Settings › General › VPN & Device Management.
+
+The phone reaches the server over Tailscale, so the Tailscale app must be connected on it.

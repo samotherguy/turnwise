@@ -1,0 +1,7 @@
+// Build settings for the Turnwise target. Personal values go in Signing.xcconfig (gitignored),
+// made from Signing.xcconfig.example; without it the app still builds for the simulator.
+CODE_SIGN_STYLE = Automatic
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = com.rollingrecorder.turnwise
+
+#include? "Signing.xcconfig"

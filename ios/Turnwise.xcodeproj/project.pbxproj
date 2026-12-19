@@ -11,12 +11,22 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		2A1473C8A9CF4164D4A33614 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 		45EB615FD085419932D1B469 /* TurnwiseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurnwiseApp.swift; sourceTree = "<group>"; };
 		7DA0F916AC4DF71519FF2731 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B4253B2B0382648A6A3AD23D /* Turnwise.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Turnwise.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		29ECFA35EB6ADBABCB16B348 /* ios */ = {
+			isa = PBXGroup;
+			children = (
+				2A1473C8A9CF4164D4A33614 /* Config.xcconfig */,
+			);
+			name = ios;
+			path = .;
+			sourceTree = "<group>";
+		};
 		2B23CB8BEE1D8A4CAC1773C5 /* Turnwise */ = {
 			isa = PBXGroup;
 			children = (
@@ -29,6 +39,7 @@
 		43345BCC840A0CDAB31AA2EB = {
 			isa = PBXGroup;
 			children = (
+				29ECFA35EB6ADBABCB16B348 /* ios */,
 				2B23CB8BEE1D8A4CAC1773C5 /* Turnwise */,
 				6A397D4CA8CBA26C4293CAC4 /* Products */,
 			);
@@ -73,6 +84,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					575BEE7B04355BCAB5C16742 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = 00798CC418A7BBFCE11B6186 /* Build configuration list for PBXProject "Turnwise" */;
@@ -206,6 +221,7 @@
 		};
 		37565C2D7254962FBF7B7000 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A1473C8A9CF4164D4A33614 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -221,7 +237,6 @@
 					"-framework",
 					Shared,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.rollingrecorder.turnwise;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -229,6 +244,7 @@
 		};
 		8C4A731C11FB19659803A574 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A1473C8A9CF4164D4A33614 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -244,7 +260,6 @@
 					"-framework",
 					Shared,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.rollingrecorder.turnwise;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 			};

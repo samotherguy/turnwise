@@ -1,0 +1,8 @@
+// Copy to Signing.xcconfig (gitignored) and fill in. Needed only to run on a real iPhone.
+
+// Your Apple Developer team ID: Xcode › Settings › Accounts › your team, or developer.apple.com › Membership.
+// A free Apple ID works too ("Personal Team"); the app then has to be reinstalled every 7 days.
+DEVELOPMENT_TEAM = ABCDE12345
+
+// Must be unique across all of Apple. Change it if Xcode says the identifier is not available.
+PRODUCT_BUNDLE_IDENTIFIER = com.rollingrecorder.turnwise

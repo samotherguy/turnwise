@@ -12,6 +12,9 @@ targets:
     type: application
     platform: iOS
     sources: [Turnwise]
+    configFiles:
+      Debug: Config.xcconfig
+      Release: Config.xcconfig
     info:
       path: Turnwise/Info.plist
       properties:
@@ -24,7 +27,6 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.rollingrecorder.turnwise
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../android/shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
