@@ -26,12 +26,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import android.content.Context
-import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -104,8 +100,7 @@ fun Duo(mood: Mood, modifier: Modifier = Modifier, celebrate: Any? = null, capti
     val m = if (party) Mood.CELEBRATE else mood
     val t by rememberInfiniteTransition(label = "duo")
         .animateFloat(0f, 60_000f, infiniteRepeatable(tween(60_000, easing = LinearEasing)), label = "t")
-    val context = LocalContext.current
-    val art = remember { CatArt.load(context) }
+    val art = rememberCatArt()
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(Modifier.fillMaxWidth().aspectRatio(168f / 60f).pointerInput(Unit) { detectTapGestures { taps++ } }) {
             scale(size.width / 168f, size.height / 60f, pivot = Offset.Zero) { if (art != null) drawSprites(m, t, art) else drawDuo(m, t) }
@@ -116,17 +111,9 @@ fun Duo(mood: Mood, modifier: Modifier = Modifier, celebrate: Any? = null, capti
 
 // ---------- rendered sprites (assets/cats/*.png, made by ~/cats-art/gen.py) ----------
 
-/** The generated renders, keyed "<cat>_<pose>[_blink|_meow]". Null when the assets are not in the build. */
-object CatArt {
-    private var cache: Map<String, ImageBitmap>? = null
-    fun load(context: Context): Map<String, ImageBitmap>? {
-        cache?.let { return it }
-        val am = context.assets
-        val names = runCatching { am.list("cats")?.filter { it.endsWith(".png") } }.getOrNull().orEmpty()
-        if (names.none { it.startsWith("frito_sit") } || names.none { it.startsWith("ramona_sit") }) return null
-        return names.associate { n -> n.removeSuffix(".png") to am.open("cats/$n").use { BitmapFactory.decodeStream(it).asImageBitmap() } }.also { cache = it }
-    }
-}
+/** The generated renders, keyed "<cat>_<pose>[_blink|_meow]". Null when the platform has none; the drawn cats stand in. */
+@Composable
+expect fun rememberCatArt(): Map<String, ImageBitmap>?
 
 private val POSE = mapOf(Mood.CHAT to "sit", Mood.LISTEN to "alert", Mood.THINK to "think", Mood.SLEEP to "sleep", Mood.CELEBRATE to "bow")
 

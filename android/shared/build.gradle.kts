@@ -25,10 +25,11 @@ kotlin {
             implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.6")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+            api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
             implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.9.0")
             implementation("io.ktor:ktor-client-core:$ktor")
         }
+        commonTest.dependencies { implementation(kotlin("test")) }
         androidMain.dependencies { implementation("io.ktor:ktor-client-android:$ktor") }
         iosMain.dependencies { implementation("io.ktor:ktor-client-darwin:$ktor") }
     }

@@ -121,4 +121,3 @@ object Waker {
 }
 
 /** A read failed because the box is off. Screens say so; the banner offers Wake. */
-class ServerOff : IOException("Turnwise server is off")

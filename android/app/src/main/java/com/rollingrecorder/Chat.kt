@@ -295,7 +295,7 @@ private fun MessageView(m: Message, onCite: (Int) -> Unit) {
                 }
             }
         }
-        m.error != null -> Banner(m.error, error = true)
+        m.error != null -> Banner(m.error!!, error = true)
         else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             MdText(m.text, onCite)
             Text(modelLabel(m.model), style = MaterialTheme.typography.labelSmall, color = Mist)

@@ -96,13 +96,6 @@ class Nav {
     fun goTab(i: Int) { stack.clear(); tab = i }
 }
 
-/** Last good response per screen, so revisiting paints at once while the fresh copy loads. */
-object PollCache : HashMap<String, Any?>()
-
-/** Bumped when the notes list must reload (upload, delete, rename). */
-object Bus {
-    var notesVersion by mutableIntStateOf(0)
-}
 
 class Uploads {
     var label by mutableStateOf<String?>(null)    // non-null while uploading

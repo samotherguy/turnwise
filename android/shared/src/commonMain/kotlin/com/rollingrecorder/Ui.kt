@@ -1,10 +1,5 @@
 package com.rollingrecorder
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,21 +46,23 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import java.text.SimpleDateFormat
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import java.util.Date
-import java.util.Locale
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.format
+import kotlinx.datetime.format.DayOfWeekNames
+import kotlinx.datetime.format.MonthNames
+import kotlinx.datetime.format.Padding
+import kotlinx.datetime.format.char
+import kotlinx.datetime.todayIn
+import kotlin.math.roundToLong
+import kotlin.time.Clock
 
 // ---------- look ----------
 
@@ -183,35 +180,6 @@ fun ConfirmDialog(title: String, message: String, confirm: String, destructive: 
     )
 }
 
-/** Existing folders, a new one, or none. Calls [onPick] with "" for no folder. */
-@Composable
-fun FolderDialog(current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    var folders by remember { mutableStateOf<List<String>?>(null) }
-    var naming by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { folders = runCatching { Api.folders().keys.filter { it.isNotBlank() }.sorted() }.getOrDefault(emptyList()) }
-    if (naming) {
-        PromptDialog("New folder", "", onDismiss, { if (it.isNotBlank()) onPick(it.trim()) else onDismiss() }, placeholder = "Folder name")
-        return
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss, containerColor = Raised,
-        title = { Text("Move to folder", style = MaterialTheme.typography.titleMedium) },
-        text = {
-            Column {
-                (folders ?: emptyList()).forEach { f ->
-                    TextButton(onClick = { onPick(f) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (f == current) "$f  ✓" else f, color = Color.White, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-                TextButton(onClick = { naming = true }, modifier = Modifier.fillMaxWidth()) { Text("New folder…", color = Green, modifier = Modifier.fillMaxWidth()) }
-                TextButton(onClick = { onPick("") }, modifier = Modifier.fillMaxWidth()) { Text("No folder", color = Mist, modifier = Modifier.fillMaxWidth()) }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
-    )
-}
-
 // ---------- markdown (the server only writes **bold**, "- " bullets and [n] citations) ----------
 
 object Md {
@@ -306,8 +274,7 @@ object Voices {
 fun errorText(t: Throwable): String = when (t) {
     is ApiError -> t.message ?: "Turnwise answered ${t.code}"
     is ServerOff -> "Turnwise server is off. Wake it from the banner above."
-    is UnknownHostException, is ConnectException, is SocketTimeoutException -> "Can’t reach Turnwise. Is Tailscale on? Retrying…"
-    else -> t.message ?: t.javaClass.simpleName
+    else -> if (isUnreachable(t)) "Can’t reach Turnwise. Is Tailscale on? Retrying…" else t.message ?: t::class.simpleName ?: "Error"
 }
 
 @Composable
@@ -381,59 +348,39 @@ fun fmtDur(ms: Long): String {
 
 fun fmtClock(ms: Long): String {
     val s = ms / 1000
-    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    return if (s >= 3600) "${s / 3600}:${pad2(s % 3600 / 60)}:${pad2(s % 60)}" else "${s / 60}:${pad2(s % 60)}"
 }
 
 /** Seconds as the web app shows turn times: 03:07, or 1:03:07 past an hour. */
 fun tsLabel(sec: Double): String {
     val s = sec.toLong().coerceAtLeast(0)
-    return (if (s >= 3600) "${s / 3600}:" else "") + "%02d:%02d".format(s % 3600 / 60, s % 60)
+    return (if (s >= 3600) "${s / 3600}:" else "") + "${pad2(s % 3600 / 60)}:${pad2(s % 60)}"
 }
 
-fun durLabel(sec: Double?): String = if (sec == null) "" else "${maxOf(1L, Math.round(sec / 60))} min"
+fun durLabel(sec: Double?): String = if (sec == null) "" else "${maxOf(1L, (sec / 60).roundToLong())} min"
 
 fun elapsedLabel(sec: Double): String { val s = sec.toLong().coerceAtLeast(0); return if (s >= 60) "${s / 60}m ${s % 60}s" else "${s}s" }
 
-fun clock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+private fun pad2(n: Long) = n.toString().padStart(2, '0')
 
-fun timeLabel(iso: String): String = parseCreated(iso)?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: ""
+private val HHMM = LocalDateTime.Format { hour(); char(':'); minute() }
+private val D_MMM_HHMM = LocalDateTime.Format { day(Padding.NONE); char(' '); monthName(MonthNames.ENGLISH_ABBREVIATED); chars(", "); hour(); char(':'); minute() }
+private val EEE_D_MMM = LocalDate.Format { dayOfWeek(DayOfWeekNames.ENGLISH_ABBREVIATED); chars(", "); day(Padding.NONE); char(' '); monthName(MonthNames.ENGLISH_ABBREVIATED) }
+private val EEE_D_MMM_YYYY = LocalDate.Format { date(EEE_D_MMM); char(' '); year() }
 
-fun dateTimeLabel(iso: String): String = parseCreated(iso)?.format(DateTimeFormatter.ofPattern("d MMM, HH:mm")) ?: ""
+fun timeLabel(iso: String): String = parseCreated(iso)?.format(HHMM) ?: ""
+
+fun dateTimeLabel(iso: String): String = parseCreated(iso)?.format(D_MMM_HHMM) ?: ""
 
 fun dayLabel(iso: String): String {
-    val d = parseCreated(iso)?.toLocalDate() ?: return "Earlier"
-    val today = LocalDate.now()
-    return when (ChronoUnit.DAYS.between(d, today)) {
-        0L -> "Today"
-        1L -> "Yesterday"
-        else -> d.format(DateTimeFormatter.ofPattern(if (d.year == today.year) "EEE, d MMM" else "EEE, d MMM yyyy"))
+    val d = parseCreated(iso)?.date ?: return "Earlier"
+    val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+    return when (d.daysUntil(today)) {
+        0 -> "Today"
+        1 -> "Yesterday"
+        else -> d.format(if (d.year == today.year) EEE_D_MMM else EEE_D_MMM_YYYY)
     }
 }
 
-/** "Clip_2026-10-27_1030_58min.m4a" reads as "27 Oct 10:30"; anything else is shown as named. */
-fun clipTitle(name: String): String {
-    val m = Regex("""(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})""").find(name) ?: return name.removeSuffix(".m4a")
-    val (y, mo, d, h, mi) = m.destructured
-    return runCatching {
-        SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).parse("$y-$mo-$d $h$mi")!!)
-    }.getOrDefault(name.removeSuffix(".m4a"))
-}
-
-fun granted(context: Context, permission: String): Boolean =
-    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-fun openUrl(context: Context, url: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-    } catch (_: ActivityNotFoundException) {
-    }
-}
-
-fun shareClip(context: Context, uri: Uri) {
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "audio/mp4"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(send, "Share clip"))
-}
+/** True for "the network did not get there" (no route, DNS, timeout), as opposed to the server answering with an error. */
+expect fun isUnreachable(t: Throwable): Boolean
