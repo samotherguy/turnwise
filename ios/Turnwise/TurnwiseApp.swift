@@ -13,7 +13,9 @@ struct TurnwiseApp: App {
 
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        let url = Bundle.main.object(forInfoDictionaryKey: "TurnwiseURL") as? String ?? ""
+        // Written at build time from android/local.properties (see project.yml).
+        let file = Bundle.main.url(forResource: "turnwise-url", withExtension: "txt")
+        let url = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
         return MainViewControllerKt.MainViewController(turnwiseUrl: url)
     }
 

@@ -131,7 +131,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# The same gitignored file the Android build reads; the committed Info.plist keeps a placeholder.\nurl=$(grep -E '^turnwise\\.url=' \"$SRCROOT/../android/local.properties\" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')\nif [ -n \"$url\" ]; then /usr/libexec/PlistBuddy -c \"Set :TurnwiseURL ${url%/}\" \"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"; fi\n";
+			shellScript = "# The same gitignored file the Android build reads. Written to its own file in the app: Xcode may\n# reprocess Info.plist after this phase, so a key set there does not stick.\nurl=$(grep -E '^turnwise\\.url=' \"$SRCROOT/../android/local.properties\" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')\nprintf '%s' \"${url%/}\" > \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/turnwise-url.txt\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

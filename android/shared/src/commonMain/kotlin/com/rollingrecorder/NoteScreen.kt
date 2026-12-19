@@ -1,6 +1,5 @@
 package com.rollingrecorder
 
-import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,11 +56,13 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import kotlin.time.Clock
 
 private val MODES = listOf("hinglish" to "Hinglish", "english" to "English", "text" to "Original")
 
@@ -75,23 +76,53 @@ fun turnLines(s: Segment, mode: String): Pair<String, String?> = when (mode) {
     }
 }
 
-/** Loads the note's audio into the shared player (once) and plays from [sec]. */
-suspend fun playNote(player: PreviewPlayer, n: Note, sec: Double) {
-    if (player.noteId != n.id) player.load(null, Uri.parse(Api.audioUrl(n.id)), n.title, n)
-    player.playFrom((sec * 1000).toLong())
+/**
+ * What the note screen needs from the server. The iOS app's [Server] is one; Android's adapter also routes notes made on the phone.
+ */
+interface NotesBackend {
+    fun audioUrl(id: String): String
+    suspend fun note(id: String): Note
+    suspend fun patchNote(id: String, body: JsonObject): Note
+    suspend fun markdown(id: String): String
+    suspend fun retranscribe(id: String)
+    suspend fun deleteNote(id: String)
+    suspend fun folders(): Map<String, Int>
+}
+
+/** The app's one audio player, as the note screen drives it: Android's MediaPlayer or iOS's AVPlayer. */
+interface Playback {
+    val noteId: String?
+    val playing: Boolean
+    val positionMs: Long
+    val durationMs: Long
+    /** Loads [n]'s audio from [url] (once) and plays from [sec]. */
+    suspend fun playNote(n: Note, url: String, sec: Double)
+    fun turnIndex(): Int
+    fun stepTurn(d: Int)
+    fun toggle()
+    fun seek(ms: Long)
+    fun unload()
+}
+
+/** Last turn starting at or before [sec] (10 ms slack, as in the web player). */
+fun turnAt(segs: List<Segment>, sec: Double): Int {
+    var i = -1
+    for (k in segs.indices) { if (segs[k].start <= sec + 0.01) i = k else break }
+    return i
 }
 
 @Composable
 fun NoteScreen(
-    id: String, atSec: Double?, player: PreviewPlayer, snackbar: SnackbarHostState, padding: PaddingValues,
+    id: String, atSec: Double?, api: NotesBackend, player: Playback, snackbar: SnackbarHostState, padding: PaddingValues,
     back: () -> Unit, openChats: (String) -> Unit, openNote: (String) -> Unit = {},
+    /** Android's on-device notes: send the recording to the box and return the new note's id. Null hides the action. */
+    redoOnBox: (suspend (String) -> String)? = null,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val isPhone = LocalNotes.isLocal(id)
+    val isPhone = isPhoneNote(id)
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val polled = rememberPolled("note:$id", every = { n -> if (n.status.state !in setOf("done", "error")) 3_000L else null }) {
-        Api.note(id)
+        api.note(id)
     }
     var mode by rememberSaveable { mutableStateOf("hinglish") }
     var dialog by remember { mutableStateOf<String?>(null) }
@@ -103,14 +134,14 @@ fun NoteScreen(
     fun play(note: Note, sec: Double) {
         scope.launch {
             loadingAudio = true
-            try { playNote(player, note, sec) } catch (t: Throwable) { snackbar.showSnackbar("Could not play: ${errorText(t)}") }
+            try { player.playNote(note, api.audioUrl(note.id), sec) } catch (t: Throwable) { snackbar.showSnackbar("Could not play: ${errorText(t)}") }
             loadingAudio = false
         }
     }
-    fun patch(body: JSONObject, done: String? = null) {
+    fun patch(body: JsonObject, done: String? = null) {
         scope.launch {
             try {
-                polled.value = Api.patchNote(id, body).also { PollCache["note:$id"] = it }
+                polled.value = api.patchNote(id, body).also { PollCache["note:$id"] = it }
                 Bus.notesVersion++
                 done?.let { snackbar.showSnackbar(it) }
             } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) }
@@ -148,7 +179,7 @@ fun NoteScreen(
                             listOf(
                                 "ask" to "Ask about this recording", "rename" to "Rename", "folder" to "Move to folder…",
                                 "copy" to "Copy markdown", "retry" to (if (isPhone) "Re-transcribe on this phone" else "Re-transcribe"),
-                            ).plus(if (isPhone) listOf("box" to "Redo on the box (full quality)") else emptyList()).plus("delete" to "Delete").forEach { (k, l) ->
+                            ).plus(if (isPhone && redoOnBox != null) listOf("box" to "Redo on the box (full quality)") else emptyList()).plus("delete" to "Delete").forEach { (k, l) ->
                                 DropdownMenuItem(
                                     text = { Text(l, color = if (k == "delete") MaterialTheme.colorScheme.error else Color.White) },
                                     onClick = {
@@ -156,7 +187,7 @@ fun NoteScreen(
                                         when (k) {
                                             "ask" -> openChats(id)
                                             "copy" -> scope.launch {
-                                                try { clipboard.setText(AnnotatedString(Api.markdown(id))); snackbar.showSnackbar("Markdown copied") }
+                                                try { clipboard.setText(AnnotatedString(api.markdown(id))); snackbar.showSnackbar("Markdown copied") }
                                                 catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) }
                                             }
                                             else -> dialog = k
@@ -183,7 +214,7 @@ fun NoteScreen(
                 if (n.status.state !in setOf("done", "error")) Progress(n.status)
                 if (n.status.state == "error") Banner(n.status.detail.ifEmpty { "Transcription failed." }, error = true)
                 n.warning?.let { Banner(it) }
-                if (n.status.state != "recording") NotePlayer(n, player, loadingAudio) { play(n, 0.0) }
+                if (n.status.state != "recording") NoteTransport(n, player, loadingAudio) { play(n, 0.0) }
                 if (n.summary.isNotBlank()) Panel { SectionTitle("Summary"); MdText(n.summary) }
                 if (n.actionItems.isNotEmpty()) Panel {
                     SectionTitle("Action items")
@@ -218,18 +249,18 @@ fun NoteScreen(
     when (val d = dialog) {
         "rename" -> PromptDialog("Title", note.title, { dialog = null }, { t ->
             dialog = null
-            if (t.isNotBlank() && t != note.title) patch(JSONObject().put("title", t.trim()))
+            if (t.isNotBlank() && t != note.title) patch(buildJsonObject { put("title", t.trim()) })
         })
-        "folder" -> FolderDialog(note.folder, { dialog = null }) { f ->
+        "folder" -> FolderDialog(note.folder, { dialog = null }, api::folders) { f ->
             dialog = null
-            patch(JSONObject().put("folder", f), if (f.isEmpty()) "Removed from folder" else "Moved to $f")
+            patch(buildJsonObject { put("folder", f) }, if (f.isEmpty()) "Removed from folder" else "Moved to $f")
         }
         "box" -> ConfirmDialog("Redo on the box?", "The recording is sent to the Turnwise box (waking it if needed) for the full transcript with English and better speakers. The phone copy is replaced by the box's note.", "Send", false, { dialog = null }) {
             dialog = null
             scope.launch {
                 try {
                     if (player.noteId == id) player.unload()
-                    val newId = withContext(Dispatchers.IO) { Ingest.redoOnBox(context, id) }
+                    val newId = redoOnBox!!(id)
                     Bus.notesVersion++; back(); openNote(newId)
                 } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) }
             }
@@ -237,7 +268,7 @@ fun NoteScreen(
         "retry" -> ConfirmDialog("Re-transcribe?", "The transcript, summary and speaker labels will be regenerated.", "Re-transcribe", false, { dialog = null }) {
             dialog = null
             scope.launch {
-                try { Api.retranscribe(id); polled.refresh(); Bus.notesVersion++ } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) }
+                try { api.retranscribe(id); polled.refresh(); Bus.notesVersion++ } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) }
             }
         }
         "delete" -> ConfirmDialog("Delete \"${note.title}\"?", "The recording and transcript will be removed. This cannot be undone.", "Delete", true, { dialog = null }) {
@@ -245,7 +276,7 @@ fun NoteScreen(
             scope.launch {
                 try {
                     if (player.noteId == id) player.unload()
-                    Api.deleteNote(id); Bus.notesVersion++; back()
+                    api.deleteNote(id); Bus.notesVersion++; back()
                 } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) }
             }
         }
@@ -256,7 +287,7 @@ fun NoteScreen(
                 "Name ${note.speakerName(key)}", note.speakers[key] ?: "", { dialog = null },
                 { name ->
                     dialog = null
-                    patch(JSONObject().put("speakers", JSONObject().put(key, name.trim())))
+                    patch(buildJsonObject { putJsonObject("speakers") { put(key, name.trim()) } })
                     if (name.isNotBlank() && name.trim() !in Voices.palette) Voices.palette = Voices.palette + name.trim()
                 },
                 placeholder = "Name", message = "This voice will be recognised in future recordings.",
@@ -265,9 +296,11 @@ fun NoteScreen(
     }
 }
 
+private fun nowSec() = Clock.System.now().toEpochMilliseconds() / 1000.0
+
 @Composable
 private fun Progress(st: NoteStatus) {
-    val now by produceState(System.currentTimeMillis() / 1000.0) { while (true) { value = System.currentTimeMillis() / 1000.0; delay(1_000) } }
+    val now by produceState(nowSec()) { while (true) { value = nowSec(); delay(1_000) } }
     val cur = if (st.state == "convert") 0 else STEPS.indexOf(st.state)
     if (cur < 0) { Banner("${STATE_LABELS[st.state] ?: st.state}…"); return }
     Panel(gap = 8.dp) {
@@ -297,7 +330,7 @@ private fun Progress(st: NoteStatus) {
 
 /** Big play button until this note is loaded, then a full transport with turn skips. */
 @Composable
-private fun NotePlayer(n: Note, player: PreviewPlayer, loading: Boolean, onPlay: () -> Unit) {
+private fun NoteTransport(n: Note, player: Playback, loading: Boolean, onPlay: () -> Unit) {
     val here = player.noteId == n.id
     Surface(shape = RoundedCornerShape(20.dp), color = Raised, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {

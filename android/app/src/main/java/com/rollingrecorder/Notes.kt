@@ -191,7 +191,7 @@ fun NotesTab(snackbar: SnackbarHostState, padding: PaddingValues, uploads: Uploa
 
     picked?.let { uris ->
         if (choosingFolder) {
-            FolderDialog("", onDismiss = { choosingFolder = false; picked = null }) { f -> choosingFolder = false; picked = null; upload(uris, f) }
+            FolderDialog("", onDismiss = { choosingFolder = false; picked = null }, loadFolders = Api::folders) { f -> choosingFolder = false; picked = null; upload(uris, f) }
         } else {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { picked = null }, containerColor = Raised,

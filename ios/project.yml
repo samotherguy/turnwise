@@ -20,7 +20,6 @@ targets:
         UIUserInterfaceStyle: Dark
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CADisableMinimumFrameDurationOnPhone: true
-        TurnwiseURL: https://your-box.your-tailnet.ts.net:8446   # replaced at build time from android/local.properties
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rollingrecorder.turnwise
@@ -41,6 +40,7 @@ targets:
       - name: Server address from android/local.properties
         basedOnDependencyAnalysis: false
         script: |
-          # The same gitignored file the Android build reads; the committed Info.plist keeps a placeholder.
+          # The same gitignored file the Android build reads. Written to its own file in the app: Xcode may
+          # reprocess Info.plist after this phase, so a key set there does not stick.
           url=$(grep -E '^turnwise\.url=' "$SRCROOT/../android/local.properties" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')
-          if [ -n "$url" ]; then /usr/libexec/PlistBuddy -c "Set :TurnwiseURL ${url%/}" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"; fi
+          printf '%s' "${url%/}" > "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/turnwise-url.txt"

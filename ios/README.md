@@ -6,7 +6,7 @@ Step one is a client to the server: notes list, a note, chat, record and upload,
 
 ## Build
 
-Needs Xcode, JDK 17 and the Android SDK (the shared module is also an Android library, so Gradle wants the SDK even for an iOS build). The server address comes from the same gitignored `android/local.properties` the Android build reads (`turnwise.url=https://…`); the committed Info.plist keeps a placeholder.
+Needs Xcode, JDK 17 and the Android SDK (the shared module is also an Android library, so Gradle wants the SDK even for an iOS build). The server address comes from the same gitignored `android/local.properties` the Android build reads (`turnwise.url=https://…`); a build phase copies it into the app as `turnwise-url.txt`.
 
 ```bash
 cd ios

@@ -180,6 +180,35 @@ fun ConfirmDialog(title: String, message: String, confirm: String, destructive: 
     )
 }
 
+/** Existing folders, a new one, or none. Calls [onPick] with "" for no folder. */
+@Composable
+fun FolderDialog(current: String, onDismiss: () -> Unit, loadFolders: suspend () -> Map<String, Int>, onPick: (String) -> Unit) {
+    var folders by remember { mutableStateOf<List<String>?>(null) }
+    var naming by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { folders = runCatching { loadFolders().keys.filter { it.isNotBlank() }.sorted() }.getOrDefault(emptyList()) }
+    if (naming) {
+        PromptDialog("New folder", "", onDismiss, { if (it.isNotBlank()) onPick(it.trim()) else onDismiss() }, placeholder = "Folder name")
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Raised,
+        title = { Text("Move to folder", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column {
+                (folders ?: emptyList()).forEach { f ->
+                    TextButton(onClick = { onPick(f) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (f == current) "$f  ✓" else f, color = Color.White, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                TextButton(onClick = { naming = true }, modifier = Modifier.fillMaxWidth()) { Text("New folder…", color = Green, modifier = Modifier.fillMaxWidth()) }
+                TextButton(onClick = { onPick("") }, modifier = Modifier.fillMaxWidth()) { Text("No folder", color = Mist, modifier = Modifier.fillMaxWidth()) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Mist) } },
+    )
+}
+
 // ---------- markdown (the server only writes **bold**, "- " bullets and [n] citations) ----------
 
 object Md {

@@ -125,3 +125,14 @@ object Api {
     suspend fun clearChat(sid: String) { if (LocalNotes.isLocalChat(sid)) withContext(Dispatchers.IO) { LocalNotes.chat(context, sid)?.let { LocalNotes.saveChat(context, it.put("messages", JSONArray())) } } else call("POST", "/chats/$sid/clear", JSONObject()) }
     suspend fun deleteChat(sid: String) { if (LocalNotes.isLocalChat(sid)) withContext(Dispatchers.IO) { LocalNotes.deleteChat(context, sid) } else call("DELETE", "/chats/$sid") }
 }
+
+/** The shared note screen's view of [Api]: notes on the box and, for phone- ids, on this phone. */
+object AndroidNotes : NotesBackend {
+    override fun audioUrl(id: String) = Api.audioUrl(id)
+    override suspend fun note(id: String) = Api.note(id)
+    override suspend fun patchNote(id: String, body: kotlinx.serialization.json.JsonObject) = Api.patchNote(id, JSONObject(body.toString()))
+    override suspend fun markdown(id: String) = Api.markdown(id)
+    override suspend fun retranscribe(id: String) = Api.retranscribe(id)
+    override suspend fun deleteNote(id: String) = Api.deleteNote(id)
+    override suspend fun folders() = Api.folders()
+}

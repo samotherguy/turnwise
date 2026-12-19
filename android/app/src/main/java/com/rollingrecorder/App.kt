@@ -210,9 +210,10 @@ fun TurnwiseApp(incoming: MutableState<Intent?>) {
             saveable.SaveableStateProvider(t.toString()) {
                 when (t) {
                     is Screen.NoteS -> NoteScreen(
-                        t.id, t.atSec, player, snackbar, pad, back = nav::pop,
+                        t.id, t.atSec, AndroidNotes, player, snackbar, pad, back = nav::pop,
                         openChats = { nav.push(Screen.ChatsS(it)) },
-                        openNote = { nid -> nav.push(Screen.NoteS(nid)) }
+                        openNote = { nid -> nav.push(Screen.NoteS(nid)) },
+                        redoOnBox = { nid -> withContext(Dispatchers.IO) { Ingest.redoOnBox(context, nid) } },
                     )
                     is Screen.ChatsS -> ChatsScreen(t.note, snackbar, pad, back = nav::pop, openChat = { nav.push(Screen.ChatS(it)) })
                     is Screen.ChatS -> ChatScreen(
