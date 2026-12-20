@@ -55,6 +55,7 @@ final class DictationService {
         extend()
         state.phase = .idle
         state.detail = "Ready"
+        state.engine = DictationSettings.shared.engine == "server" ? "server" : "device"
         DictationShared.write(state)
         if #available(iOS 26, *) { Task { await OnDevice.prepare(locale: Self.locale) } }
         if DictationSettings.shared.engine == "server", let url = URL(string: Self.serverURL + "/api/dictate/warm") {
@@ -81,7 +82,7 @@ final class DictationService {
 
     /// The keyboard's End button: stop now, even mid-utterance.
     func endSession() {
-        if state.phase == .listening || state.phase == .working { _ = capture.end(); DictationShared.writeLive("") }
+        if state.phase == .listening || state.phase == .working { capture.end().2(); DictationShared.writeLive("") }
         expiry?.cancel()
         state.phase = .idle
         closeSession()
@@ -141,6 +142,7 @@ final class DictationService {
         }
         state.phase = .listening
         state.detail = "Listening"
+        state.engine = DictationSettings.shared.engine == "server" ? "server" : "device"
         DictationShared.write(state)
     }
 
@@ -150,7 +152,7 @@ final class DictationService {
         state.phase = .working
         state.detail = "Transcribing"
         DictationShared.write(state)
-        let (wav, device) = capture.end()
+        let (wav, device, drop) = capture.end()
         NSLog("Turnwise dictation: engine %@, %d bytes of audio", DictationSettings.shared.engine, wav?.count ?? 0)
         let context = DictationShared.readContext()
         var text = ""
@@ -158,6 +160,7 @@ final class DictationService {
         if DictationSettings.shared.engine == "server", let wav {
             if let t = await Self.server(wav: wav, context: context) { text = t; used = "server" } else { used = "this phone (server unavailable)" }
         }
+        if !text.isEmpty { drop() }
         if text.isEmpty {
             text = await device()
             if DictationSettings.shared.language.hasPrefix("hi") { text = Hinglish.shared.latin(text: text) }
@@ -180,6 +183,7 @@ final class DictationService {
         } else {
             state.detail = "Transcribed on \(used)"
         }
+        state.engine = used == "server" ? "server" : used.hasPrefix("this phone (") ? "fallback" : "device"
         DictationShared.write(state)
     }
 
@@ -187,7 +191,7 @@ final class DictationService {
     private func cancelUtterance() {
         autoStop?.cancel()
         guard state.phase == .listening || state.phase == .working else { return }
-        _ = capture.end()
+        capture.end().2()
         DictationShared.writeLive("")
         DictationShared.writeLevel(0)
         state.phase = .idle
@@ -289,6 +293,7 @@ final class Capture: @unchecked Sendable {
     func begin(locale: Locale, words: [String]) {
         lock.lock(); defer { lock.unlock() }
         pcm = Data()
+        if #available(iOS 26, *) { (device as? OnDevice)?.cancel() }
         DictationShared.writeLive("")
         toWav = inputFormat.flatMap { AVAudioConverter(from: $0, to: wavFormat) }
         if #available(iOS 26, *), let f = inputFormat { device = OnDevice(locale: locale, input: f, words: words) } else { device = nil }
@@ -325,7 +330,9 @@ final class Capture: @unchecked Sendable {
     }
 
     /// Stops collecting. Returns the WAV for the server, and a way to get the on-device text.
-    func end() -> (Data?, () async -> String) {
+    /// Call `drop` when that text isn't wanted: iOS allows only a couple of recognisers at once, and one
+    /// left running blocks every dictation after it.
+    func end() -> (Data?, () async -> String, () -> Void) {
         lock.lock(); defer { lock.unlock() }
         active = false
         DictationShared.writeLevel(0)
@@ -335,6 +342,8 @@ final class Capture: @unchecked Sendable {
         return (wav, {
             if #available(iOS 26, *), let d = d as? OnDevice { return await d.finish() }
             return ""
+        }, {
+            if #available(iOS 26, *) { (d as? OnDevice)?.cancel() }
         })
     }
 
@@ -375,7 +384,7 @@ final class OnDevice: @unchecked Sendable {
 
     /// Downloads the language's model if it isn't on the phone yet (needs a connection the first time).
     static func prepare(locale: Locale) async {
-        let t = DictationTranscriber(locale: locale, preset: .shortDictation)
+        let t = DictationTranscriber(locale: locale, preset: .progressiveShortDictation)
         dlog("asset status \(await AssetInventory.status(forModules: [t]))")
         do {
             if let req = try await AssetInventory.assetInstallationRequest(supporting: [t]) { try await req.downloadAndInstall(); dlog("asset installed") }
@@ -384,7 +393,7 @@ final class OnDevice: @unchecked Sendable {
 
     init(locale: Locale, input source: AVAudioFormat, words: [String]) {
         self.source = source
-        transcriber = DictationTranscriber(locale: locale, preset: .shortDictation)
+        transcriber = DictationTranscriber(locale: locale, preset: .progressiveShortDictation)
         analyzer = SpeechAnalyzer(modules: [transcriber])
         let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream()
         input = cont
@@ -463,6 +472,14 @@ final class OnDevice: @unchecked Sendable {
         return c
     }
 
+    /// Stops the recogniser without waiting for its text, so iOS can give the next dictation a new one.
+    func cancel() {
+        input.finish()
+        collected?.cancel()
+        let a = analyzer
+        Task { await a.cancelAndFinishNow() }
+    }
+
     func finish() async -> String {
         // Give a format still being worked out a moment, so the first words aren't lost.
         for _ in 0..<20 where format == nil { try? await Task.sleep(for: .milliseconds(100)) }
@@ -477,7 +494,8 @@ final class OnDevice: @unchecked Sendable {
             group.addTask { try? await Task.sleep(for: .seconds(8)); return nil }
             let first = await group.next() ?? nil
             group.cancelAll()
-            if first == nil { await a.cancelAndFinishNow() }
+            // Always shut it down, even after a clean finish, so it never counts against the next one.
+            await a.cancelAndFinishNow()
             return first ?? ""
         }
     }

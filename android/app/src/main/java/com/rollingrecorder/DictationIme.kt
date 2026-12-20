@@ -82,6 +82,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -145,6 +147,8 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     var offerSwitch by mutableStateOf(false)
     /** The last dictation as typed, so Undo can take it out again; cleared once you type or move on. */
     var lastInserted by mutableStateOf("")
+    /** Which recogniser writes the text, for the badge: "server", "device", or "fallback" when the server failed. */
+    var engine by mutableStateOf("device")
 
     /** When listening began, for the timer, and when writing began, for the "taking longer" notice. */
     var startedAt by mutableStateOf(0L)
@@ -185,6 +189,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         if (phase == Phase.IDLE) note = ""
         lastInserted = ""
         shown = true
+        if (phase == Phase.IDLE) engine = if (settings.engine == "server") "server" else "device"
         val t = info?.inputType ?: 0
         val v = t and EditorInfo.TYPE_MASK_VARIATION
         secure = when (t and EditorInfo.TYPE_MASK_CLASS) {
@@ -221,6 +226,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
             return
         }
         if (settings.engine == "server") warm()
+        engine = if (settings.engine == "server") "server" else "device"
         note = ""; live = ""; level = 0f
         val r = PhoneRecognizer(this, settings.language, settings.words, onFailed = { why ->
             // With nothing else to write it down, stop now and say why rather than keep "listening".
@@ -268,6 +274,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
                 if (text != null) from = "server"
             }
             if (text == null) text = if (settings.language.startsWith("hi")) Hinglish.latin(heard) else heard
+            if (g == generation && settings.engine == "server" && from == "phone") engine = "fallback"
             if (g != generation) return@launch          // cancelled while it was being written
             val final = DictationCleanup.expand(DictationCleanup.rules(text, ctx, settings.words), settings.snippetsText)
             phase = Phase.IDLE
@@ -713,6 +720,7 @@ private fun Idle(ime: DictationIme, key: Color, ink: Color, faint: Color) {
                     color = faint, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (!ime.secure) { EngineBadge(ime.engine, key, faint); Spacer(Modifier.width(8.dp)) }
             RoundKey(Icons.AutoMirrored.Rounded.Backspace, "Delete", key, ink, repeats = true) { ime.deleteBackward() }
             RoundKey(Icons.AutoMirrored.Rounded.KeyboardReturn, "Return", key, ink) { ime.enter() }
         }
@@ -752,6 +760,28 @@ private fun Idle(ime: DictationIme, key: Color, ink: Color, faint: Color) {
     }
 }
 
+/**
+ * Which recogniser writes the text: blue for the server, green for this phone, orange when the server didn't
+ * answer and the phone stepped in. The same colours and words as the iPhone keyboard.
+ */
+@Composable
+private fun EngineBadge(engine: String, key: Color, faint: Color, modifier: Modifier = Modifier) {
+    val (dot, label) = when (engine) {
+        "server" -> Color(0xFF3378F5) to "Server"
+        "fallback" -> Color(0xFFFF9500) to "On device (server didn't answer)"
+        else -> Green to "On device"
+    }
+    Row(
+        modifier.clip(RoundedCornerShape(50)).background(key.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 5.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Transcribing with $label" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = faint, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
 @Composable
 private fun Listening(ime: DictationIme, key: Color, ink: Color, faint: Color) {
     val view = androidx.compose.ui.platform.LocalView.current
@@ -759,6 +789,8 @@ private fun Listening(ime: DictationIme, key: Color, ink: Color, faint: Color) {
     Column(Modifier.fillMaxWidth().fillMaxHeight()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
             RoundKey(Icons.Rounded.Close, "Cancel", key, ink) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); ime.cancel() }
+            Spacer(Modifier.weight(1f))
+            EngineBadge(ime.engine, key, faint, Modifier.align(Alignment.CenterVertically))
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(44.dp).clip(CircleShape).background(ink)

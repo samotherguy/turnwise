@@ -26,6 +26,9 @@ enum DictationShared {
         var text: String = ""
         /// A short note for the keyboard to show, such as which engine was used.
         var detail: String = ""
+        /// Which recogniser is in use, for the keyboard's badge: "server", "device", or "fallback" when the
+        /// server failed and this phone's recogniser wrote the text. Optional so older files still read.
+        var engine: String?
 
         /// A session is live while its time hasn't run out and the app keeps writing its heartbeat.
         var alive: Bool { aliveUntil > Date().timeIntervalSince1970 && DictationShared.age() < 12 }

@@ -63,6 +63,8 @@ final class KeyboardModel: ObservableObject {
     @Published var fullAccess = true
     /// Whether the app is holding the microphone for us, refreshed by the poll.
     @Published var sessionAlive = DictationShared.read().alive
+    /// Which recogniser the app is using: "server", "device" or "fallback", for the badge.
+    @Published var engine = DictationShared.read().engine ?? "device"
     private var lastInserted = DictationShared.read().id
     /// The last dictation as typed, so Undo can take it out again; cleared once you type or talk again.
     @Published var undoText = ""
@@ -165,6 +167,7 @@ final class KeyboardModel: ObservableObject {
         var s = DictationShared.read()
         if (s.phase == .listening || s.phase == .working) && DictationShared.age() > 15 { s.phase = .idle; s.aliveUntil = 0 }
         if s.alive != sessionAlive { sessionAlive = s.alive }
+        if let e = s.engine, e != engine { engine = e }
         switch s.phase {
         case .done:
             if insert, s.id > lastInserted, let proxy = controller?.textDocumentProxy {
@@ -261,8 +264,8 @@ struct KeyboardView: View {
                         // The session is on: say so, with a way to switch the microphone off.
                         Button(action: model.endSession) {
                             HStack(spacing: 6) {
-                                Circle().fill(Color.orange).frame(width: 7, height: 7)
-                                Text("Mic ready")
+                                Circle().fill(EngineBadge.color(model.engine)).frame(width: 7, height: 7)
+                                Text("Mic ready · \(EngineBadge.label(model.engine))")
                                 Text("End").fontWeight(.semibold).foregroundStyle(.primary)
                                     .padding(.horizontal, 10).padding(.vertical, 4)
                                     .background(Color(.systemBackground), in: Capsule())
@@ -315,6 +318,8 @@ struct KeyboardView: View {
                 }
                 .buttonStyle(Pressable()).accessibilityLabel("Cancel")
                 Spacer()
+                EngineBadge(engine: model.engine)
+                Spacer()
                 Button(action: model.done) {
                     ZStack {
                         Circle().fill(Color.primary)
@@ -356,6 +361,40 @@ struct KeyboardView: View {
                 .animation(.easeOut(duration: 0.15), value: model.live)
             Spacer(minLength: 0)
         }
+    }
+}
+
+/// Which recogniser writes the text: blue for the server, green for this phone, orange when the server
+/// didn't answer and this phone stepped in. The same colours and words as the Android keyboard.
+struct EngineBadge: View {
+    let engine: String
+
+    static func color(_ e: String) -> Color {
+        switch e {
+        case "server": return Color(red: 0.2, green: 0.47, blue: 0.96)
+        case "fallback": return .orange
+        default: return green
+        }
+    }
+
+    static func label(_ e: String) -> String {
+        switch e {
+        case "server": return "Server"
+        case "fallback": return "On device (server didn't answer)"
+        default: return "On device"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(Self.color(engine)).frame(width: 8, height: 8)
+            Text(Self.label(engine)).lineLimit(1)
+        }
+        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(Color(.systemBackground).opacity(0.7), in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Transcribing with \(Self.label(engine))")
     }
 }
 
