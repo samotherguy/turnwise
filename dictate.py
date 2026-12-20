@@ -109,6 +109,7 @@ Settings:
 - Style clean: keep the speaker's own tone and wording. Style formal: polished, professional wording, same meaning, same person speaking. Style casual: like a chat message; lower-case is fine, no full stop needed at the end.
 - Field: the kind of box the text goes into. In a search, email address or web address field, write it as typed into such a field, with no sentence punctuation.
 - Words: if the speaker says any of these, spell them exactly so; otherwise ignore them.
+- Rules: the writer's own lasting preferences for how their text is written. Follow them; they win over the style.
 - Before: text already in the box before the cursor. The new text continues it; never repeat it.
 
 Examples (style clean, field text):
@@ -129,11 +130,15 @@ Speech: um write an email to john saying i'm running late
 Text: Write an email to John saying I'm running late."""
 
 
-def request(raw, style, field, before, words):
-    """The user message: this dictation's settings, then the transcript."""
-    lines = [f"Style: {style if style in ('formal', 'casual') else 'clean'}.", f"Field: {field}."]
+def request(raw, style, field, before, words, rules=()):
+    """The user message: this dictation's settings, then the transcript. What changes least comes first, so the
+    LLM box can reuse what it read for the request before."""
+    lines = []
     if words:
         lines.append(f"Words: {', '.join(words)}.")
+    if rules:
+        lines.append("Rules:\n" + "\n".join(f"- {r}" for r in rules))
+    lines += [f"Style: {style if style in ('formal', 'casual') else 'clean'}.", f"Field: {field}."]
     if before:
         lines.append(f'Before: "{before[-300:]}"')
     return "\n".join(lines) + f"\n<transcript>{raw}</transcript>"
@@ -155,13 +160,13 @@ def plausible(cleaned, raw):
     return len(said & words(cleaned)) / len(said) >= 0.6 and len(cleaned) < len(raw) * 2 + 40
 
 
-def clean(raw, style="clean", field="text", before="", words=()):
+def clean(raw, style="clean", field="text", before="", words=(), rules=()):
     """-> the tidied text, or None when the LLM box is off, slow or gave a bad answer."""
     if not raw or not pl.llm_up(1):
         return None
     try:
         out = pl.llm_messages([{"role": "system", "content": SYSTEM},
-                               {"role": "user", "content": request(raw, style, field, before, list(words))}],
+                               {"role": "user", "content": request(raw, style, field, before, list(words), list(rules))}],
                               SCHEMA, num_predict=600, timeout=llm_timeout(raw), wake=False)
     except Exception:
         return None
@@ -169,11 +174,11 @@ def clean(raw, style="clean", field="text", before="", words=()):
     return text if plausible(text, raw) else None
 
 
-def dictate(wav_bytes, lang="en-IN", style="clean", field="text", before="", words=()):
+def dictate(wav_bytes, lang="en-IN", style="clean", field="text", before="", words=(), rules=()):
     t0 = time.time()
     raw = latin(transcribe(wav_bytes, lang, words))
     t1 = time.time()
-    text = clean(raw, style, field, before, words) or raw
+    text = clean(raw, style, field, before, words, rules) or raw
     t2 = time.time()
     return {"text": text, "raw": raw, "cleaned": text is not raw, "ms": int((t2 - t0) * 1000),
             "asr_ms": int((t1 - t0) * 1000), "llm_ms": int((t2 - t1) * 1000)}
@@ -206,8 +211,8 @@ SESSION_TTL = 600
 
 
 class Session:
-    def __init__(self, lang, style, field, before, words):
-        self.lang, self.style, self.field, self.before, self.words = lang, style, field, before, list(words)
+    def __init__(self, lang, style, field, before, words, rules=()):
+        self.lang, self.style, self.field, self.before, self.words, self.rules = lang, style, field, before, list(words), list(rules)
         self.raw, self.text, self.times = [], [], []
         self.carry = self.carry_as_cleaned = ""   # the last sentence so far, waiting to be cleaned again with what follows
         self.cleaned = True
@@ -257,7 +262,7 @@ class Session:
                     if raw:
                         said = (self.carry + " " + raw).strip()
                         before = (self.before + " " + self.joined(self.text)).strip()
-                        text = clean(said, self.style, self.field, before, self.words)
+                        text = clean(said, self.style, self.field, before, self.words, self.rules)
                         self.cleaned &= text is not None
                         self.raw.append(raw)
                         keep, self.carry = hold_back(text or said)
@@ -275,7 +280,7 @@ class Session:
                 return
 
 
-def piece(sid, index, wav, lang="en-IN", style="clean", field="text", before="", words=()):
+def piece(sid, index, wav, lang="en-IN", style="clean", field="text", before="", words=(), rules=()):
     """One piece of a dictation still being spoken. Answers at once; the work goes on in the background."""
     with _sessions:
         for k in [k for k, s in SESSIONS.items() if time.time() - s.started > SESSION_TTL]:
@@ -284,7 +289,7 @@ def piece(sid, index, wav, lang="en-IN", style="clean", field="text", before="",
         if s is None:
             if index != 0:
                 return {"ok": False, "error": "unknown session"}
-            s = SESSIONS[sid] = Session(lang, style, field, before, words)
+            s = SESSIONS[sid] = Session(lang, style, field, before, words, rules)
     s.add(index, wav, False)
     return {"ok": True}
 
@@ -302,3 +307,64 @@ def finish(sid, index, wav, wait=30):
     text = s.joined(s.text)
     return {"text": text, "raw": " ".join(s.raw), "cleaned": s.cleaned, "pieces": len(s.raw),
             "ms": int((time.time() - t0) * 1000), "piece_ms": s.times}
+
+
+# ---------- fixing what it typed ----------
+# The keyboard's Fix button: the writer says what went wrong with the message it typed (all the dictations in
+# that box since it was empty), the text is corrected, and anything worth remembering comes back as a suggested
+# lesson. Lessons are only suggestions: the phone shows them and keeps one only when the writer taps Save.
+
+FIX_SCHEMA = {"type": "object", "properties": {
+    "text": {"type": "string"},
+    "lessons": {"type": "array", "items": {"type": "object", "properties": {
+        "kind": {"type": "string", "enum": ["word", "rule"]},
+        "heard": {"type": "string"}, "word": {"type": "string"},
+        "everywhere": {"type": "boolean"}, "rule": {"type": "string"}},
+        "required": ["kind", "heard", "word", "everywhere", "rule"]}}},
+    "required": ["text", "lessons"]}
+
+FIX_SYSTEM = """You correct a message that a dictation keyboard typed for someone, following their feedback. Return JSON {"text": ..., "lessons": [...]}.
+text: the whole message with the changes the feedback asks for, and nothing else changed: same words, order, punctuation and line breaks everywhere else. Keep Hindi words in Latin letters. If the feedback asks for nothing you can apply, return the message unchanged.
+lessons: what to remember for future dictations. Usually none: return [] when the feedback is only about this message (a fact, a date, making it shorter, changing one sentence).
+- kind "word": the speech recogniser misheard a name, product name, abbreviation or rare term. heard: how it was typed; word: the right spelling. everywhere: true only if the heard form is not a normal word the writer would ever mean ("Gwen" for "Qwen" is fine; "take" for "tick" or "limbs" for "LLMs" is false, because take and limbs are real words). rule: "".
+- kind "rule": a lasting preference about how text is written, only when the feedback says always, never, every time, or speaks of a habit in general ("don't put a full stop after every pause"). rule: one short instruction to a typist, in the second person ("Keep 'gonna' as spoken."). heard, word: "", everywhere: false.
+Never make a rule out of one message's content, and never a rule that only repeats a word fix."""
+
+
+def fix(text, feedback="", wav=None, lang="en-IN", style="clean", field="text", words=(), rules=()):
+    """-> {"text", "feedback", "lessons"}, or None when the LLM box can't do it now. Raises Busy for a cold GPU."""
+    t0 = time.time()
+    if wav:
+        feedback = latin(transcribe(wav, lang, words))
+    feedback = feedback.strip()
+    if not text.strip() or not feedback or not pl.llm_up(1):
+        return None
+    lines = []
+    if words:
+        lines.append(f"Words the writer uses: {', '.join(words)}.")
+    if rules:
+        lines.append("Their rules already saved:\n" + "\n".join(f"- {r}" for r in rules))
+    lines += [f"Style: {style if style in ('formal', 'casual') else 'clean'}.", f"Field: {field}.",
+              f"<message>{text}</message>", f"<feedback>{feedback}</feedback>"]
+    try:
+        out = pl.llm_messages([{"role": "system", "content": FIX_SYSTEM}, {"role": "user", "content": "\n".join(lines)}],
+                              FIX_SCHEMA, num_predict=900, timeout=min(30, 8 + len(text) / 40), wake=False)
+    except Exception:
+        return None
+    new = (out.get("text") or "").strip()
+    if not new or len(new) > len(text) * 2 + 200:
+        return None
+    lessons, seen = [], set()
+    for l in out.get("lessons") or []:
+        if l.get("kind") == "word" and l.get("word", "").strip():
+            heard, word = l.get("heard", "").strip(), l["word"].strip()
+            item = {"kind": "word", "heard": heard, "word": word, "everywhere": bool(l.get("everywhere")) and bool(heard) and heard.lower() != word.lower()}
+        elif l.get("kind") == "rule" and l.get("rule", "").strip():
+            item = {"kind": "rule", "rule": l["rule"].strip()}
+        else:
+            continue
+        key = json.dumps(item, sort_keys=True).lower()
+        if key not in seen and not (item["kind"] == "word" and item["word"] in words and not item["everywhere"]) \
+                and not (item["kind"] == "rule" and item["rule"] in rules):
+            seen.add(key); lessons.append(item)
+    return {"text": new, "feedback": feedback, "lessons": lessons[:4], "ms": int((time.time() - t0) * 1000)}

@@ -3,7 +3,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
-def fake_clean(raw, style="clean", field="text", before="", words=()):
+def fake_clean(raw, style="clean", field="text", before="", words=(), rules=()):
     """Like the language model: every answer is finished sentences, capital first, full stop last."""
     t = re.sub(r"\s+", " ", raw).strip()
     t = re.sub(r"(^|[.?!] )([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)
@@ -46,6 +46,39 @@ def test_held_back_sentence_has_a_limit():
 def test_without_the_language_model_the_raw_words_still_join():
     out = run(["so we", "meet at five"], clean=lambda *a, **k: None)
     assert out["text"] == "so we meet at five", out["text"]
+
+
+def test_fix_keeps_only_sound_lessons():
+    import dictate as dc
+    dc.pl.llm_up = lambda t=1: True
+    answer = {"text": "Ask agy and press the tick.", "lessons": [
+        {"kind": "word", "heard": "AGI", "word": "agy", "everywhere": True, "rule": ""},
+        {"kind": "word", "heard": "take", "word": "tick", "everywhere": False, "rule": ""},
+        {"kind": "word", "heard": "Qwen", "word": "Qwen", "everywhere": True, "rule": ""},   # same word: no swap
+        {"kind": "rule", "heard": "", "word": "", "everywhere": False, "rule": "Keep 'basically'."},
+        {"kind": "rule", "heard": "", "word": "", "everywhere": False, "rule": "Old rule."},  # already saved
+        {"kind": "rule", "heard": "", "word": "", "everywhere": False, "rule": " "}]}
+    seen = {}
+    def fake_llm(messages, schema, **k):
+        seen["user"] = messages[1]["content"]
+        return answer
+    dc.pl.llm_messages = fake_llm
+    out = dc.fix("Ask AGI and press the take.", "it's agy and tick", words=["Turnwise"], rules=["Old rule."])
+    assert out["text"] == "Ask agy and press the tick." and out["feedback"] == "it's agy and tick"
+    assert out["lessons"] == [{"kind": "word", "heard": "AGI", "word": "agy", "everywhere": True},
+                              {"kind": "word", "heard": "take", "word": "tick", "everywhere": False},
+                              {"kind": "word", "heard": "Qwen", "word": "Qwen", "everywhere": False},
+                              {"kind": "rule", "rule": "Keep 'basically'."}], out["lessons"]
+    assert "<message>Ask AGI and press the take.</message>" in seen["user"] and "- Old rule." in seen["user"]
+    assert dc.fix("", "x") is None and dc.fix("text", "") is None
+    answer["text"] = "x" * 999   # an answer far longer than the message is not a fix
+    assert dc.fix("short", "fix it") is None
+
+
+def test_rules_go_before_what_changes():
+    import dictate as dc
+    r = dc.request("hello", "clean", "message", "Hi", ["Qwen"], ["Keep 'gonna'."])
+    assert r.index("Words:") < r.index("Rules:") < r.index("Style:") < r.index("Before:") < r.index("<transcript>")
 
 
 if __name__ == "__main__":

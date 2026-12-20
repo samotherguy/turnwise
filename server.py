@@ -181,21 +181,22 @@ def by_hash(request: Request, h: str):
 
 @app.post("/api/dictate")
 def dictate(file: UploadFile = File(...), lang: str = Form("en-IN"), style: str = Form("clean"), field: str = Form("text"),
-            before: str = Form(""), words: str = Form("")):
+            before: str = Form(""), words: str = Form(""), rules: str = Form("")):
     """The phone keyboard's dictation (docs/specs/dictation-endpoint.md). Keeps nothing."""
     import dictate as dc
     try:
-        return dc.dictate(file.file.read(), lang, style, field, before, [w.strip() for w in words.splitlines() if w.strip()])
+        return dc.dictate(file.file.read(), lang, style, field, before, _lines(words), _lines(rules))
     except dc.Busy as e:
         raise HTTPException(503, str(e))
 
 
 @app.post("/api/dictate/piece")
 def dictate_piece(session: str = Form(...), index: int = Form(...), file: UploadFile = File(...), lang: str = Form("en-IN"),
-                  style: str = Form("clean"), field: str = Form("text"), before: str = Form(""), words: str = Form("")):
+                  style: str = Form("clean"), field: str = Form("text"), before: str = Form(""), words: str = Form(""),
+                  rules: str = Form("")):
     """A piece of a dictation still being spoken, cut at a pause; worked on while the person keeps talking."""
     import dictate as dc
-    return dc.piece(session, index, file.file.read(), lang, style, field, before, [w.strip() for w in words.splitlines() if w.strip()])
+    return dc.piece(session, index, file.file.read(), lang, style, field, before, _lines(words), _lines(rules))
 
 
 @app.post("/api/dictate/finish")
@@ -206,6 +207,25 @@ def dictate_finish(session: str = Form(...), index: int = Form(...), file: Uploa
     if out is None:
         raise HTTPException(409, "send it whole")
     return out
+
+
+@app.post("/api/dictate/fix")
+def dictate_fix(text: str = Form(...), feedback: str = Form(""), file: UploadFile | None = File(None), lang: str = Form("en-IN"),
+                style: str = Form("clean"), field: str = Form("text"), words: str = Form(""), rules: str = Form("")):
+    """The keyboard's Fix: the message it typed plus what the writer says went wrong (spoken as `file`, or typed as
+    `feedback`). -> the corrected message and suggested lessons. 503 when the models can't do it now."""
+    import dictate as dc
+    try:
+        out = dc.fix(text, feedback, file.file.read() if file else None, lang, style, field, _lines(words), _lines(rules))
+    except dc.Busy as e:
+        raise HTTPException(503, str(e))
+    if out is None:
+        raise HTTPException(503, "the language model is away")
+    return out
+
+
+def _lines(s):
+    return [w.strip() for w in s.splitlines() if w.strip()]
 
 
 @app.post("/api/dictate/warm")
