@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Settings
@@ -84,7 +84,8 @@ fun MainViewController(turnwiseUrl: String, wakerUrl: String): UIViewController 
     LaunchedEffect(Unit) { IosListener.resumeIfWanted() }
     val snackbar = remember { SnackbarHostState() }
     val stack = remember { mutableStateListOf<Screen>() }
-    var tab by remember { mutableIntStateOf(TAB_NOTES) }
+    // Listen is home, as on Android: it works offline.
+    var tab by remember { mutableIntStateOf(TAB_LISTEN) }
     val saveable = rememberSaveableStateHolder()
     val scope = rememberCoroutineScope()
     LaunchedEffect(player.playing) { while (player.playing) { player.tick(); delay(100) } }
@@ -101,7 +102,8 @@ fun MainViewController(turnwiseUrl: String, wakerUrl: String): UIViewController 
                 // Hidden on the note being played: its own transport is on screen.
                 if ((stack.lastOrNull() as? Screen.NoteS)?.id != player.note?.id) MiniPlayer(player) { id, at -> push(Screen.NoteS(id, at)) }
                 NavigationBar(containerColor = Panel) {
-                    listOf(Triple("Notes", Icons.Rounded.Notes, TAB_NOTES), Triple("Listen", Icons.Rounded.Hearing, TAB_LISTEN), Triple("Record", Icons.Rounded.Mic, TAB_RECORD), Triple("Ask", Icons.AutoMirrored.Rounded.Chat, TAB_ASK), Triple("Settings", Icons.Rounded.Settings, TAB_SETTINGS))
+                    // The Android app's order, with Record where Android has Clips (iOS has no clip library).
+                    listOf(Triple("Listen", Icons.Rounded.GraphicEq, TAB_LISTEN), Triple("Notes", Icons.Rounded.Notes, TAB_NOTES), Triple("Ask", Icons.AutoMirrored.Rounded.Chat, TAB_ASK), Triple("Record", Icons.Rounded.Mic, TAB_RECORD), Triple("Settings", Icons.Rounded.Settings, TAB_SETTINGS))
                         .forEach { (label, icon, i) ->
                             NavigationBarItem(
                                 selected = tab == i && stack.isEmpty(),
