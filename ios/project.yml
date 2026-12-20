@@ -1,0 +1,140 @@
+# Generates Turnwise.xcodeproj: run `xcodegen` in this folder after changing this file.
+name: Turnwise
+options:
+  bundleIdPrefix: com.rollingrecorder
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    ENABLE_USER_SCRIPT_SANDBOXING: NO   # the Gradle phase writes outside the sandbox
+targets:
+  Turnwise:
+    type: application
+    platform: iOS
+    sources:
+      - Turnwise
+      - Common
+      # The cat renders, shared with the Android app (android/cats/README.md).
+      - path: ../android/app/src/main/assets/cats
+        type: folder
+        buildPhase: resources
+    configFiles:
+      Debug: Config.xcconfig
+      Release: Config.xcconfig
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - target: TurnwiseWidget
+      - target: TurnwiseKeyboard
+    entitlements:
+      path: Turnwise/Turnwise.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(APP_BUNDLE_ID)]
+    info:
+      path: Turnwise/Info.plist
+      properties:
+        CFBundleDisplayName: Turnwise
+        # Only HTTPS, which is exempt: saves answering the export question on every upload.
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleIconName: AppIcon
+        TurnwiseAppGroup: group.$(APP_BUNDLE_ID)
+        CFBundleURLTypes:
+          - CFBundleURLName: listen
+            CFBundleURLSchemes: [turnwise]
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        NSMicrophoneUsageDescription: Turnwise records meetings on this phone and sends them to your Turnwise server to transcribe.
+        UIBackgroundModes: [audio]
+        NSSupportsLiveActivities: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CADisableMinimumFrameDurationOnPhone: true
+    settings:
+      base:
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../android/shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+        OTHER_LDFLAGS: [-framework, Shared]
+        TARGETED_DEVICE_FAMILY: "1"
+    preBuildScripts:
+      - name: Build shared Kotlin framework
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/../android"
+          [ -d "$JAVA_HOME" ] || export JAVA_HOME=$(/usr/libexec/java_home -v 17 2>/dev/null || echo /opt/homebrew/opt/openjdk@17)
+          [ -d "$ANDROID_HOME" ] || export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+    postBuildScripts:
+      - name: Server addresses
+        basedOnDependencyAnalysis: false
+        script: |
+          # The same gitignored file the Android build reads; only the two addresses are copied into the app.
+          # Their own files, not Info.plist: Xcode may reprocess Info.plist after this phase.
+          props="$SRCROOT/../android/local.properties"
+          res="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          if [ "$TURNWISE_STORE" = YES ]; then
+            # Store build: none of your addresses go in; it opens on the public demo (demo/ in this repo).
+            printf '%s' "https://turnwise-demo.tutp.workers.dev" > "$res/turnwise-url.txt"
+            printf '' > "$res/waker-url.txt"
+          else
+            for key in turnwise waker; do
+              url=$(grep -E "^$key\.url=" "$props" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')
+              printf '%s' "${url%/}" > "$res/$key-url.txt"
+            done
+          fi
+  TurnwiseWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Common]
+    configFiles:
+      Debug: WidgetConfig.xcconfig
+      Release: WidgetConfig.xcconfig
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(APP_BUNDLE_ID)]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Turnwise
+        TurnwiseAppGroup: group.$(APP_BUNDLE_ID)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_EXTENSION
+  TurnwiseKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Keyboard
+      - Common/DictationShared.swift
+      - Common/DictationCleanup.swift
+    configFiles:
+      Debug: KeyboardConfig.xcconfig
+      Release: KeyboardConfig.xcconfig
+    entitlements:
+      path: Keyboard/Keyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(APP_BUNDLE_ID)]
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Turnwise
+        TurnwiseAppGroup: group.$(APP_BUNDLE_ID)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-IN
+            RequestsOpenAccess: true
+    settings:
+      base:
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"

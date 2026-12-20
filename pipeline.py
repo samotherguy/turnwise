@@ -8,13 +8,14 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parent
 NOTES = Path(os.environ.get("NOTES_DIR", "~/notes/audio")).expanduser()
 ASR_BACKEND = os.environ.get("ASR_BACKEND", "qwen")  # qwen | whisper
-ASR_MODE = os.environ.get("ASR_MODE", "window")  # window: transcribe 3-min windows for context, align words to speakers | turns: one clip per speaker turn
+ASR_MAX_NEW_TOKENS = int(os.environ.get("ASR_MAX_NEW_TOKENS", "512"))  # per clip (30 s at most). Real speech stays far below it; a clip stuck in a repetition loop used to run to 3072 and hold its whole batch (15 min -> 4.5 min on a 36-min meeting, every other clip unchanged)
 HF_TOKEN = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN")
 DIAR_MODEL = "pyannote/speaker-diarization-community-1"
 EMB_MODEL = DIAR_MODEL  # centroids come from the diarization pipeline
 LLM_MODEL = os.environ.get("LLM_MODEL", "qwen3.5:9b")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
-LLM_SHARES_GPU = any(h in OLLAMA for h in ("127.0.0.1", "localhost"))  # remote Ollama: never evict either side
+LLM_BACKEND = os.environ.get("LLM_BACKEND", "ollama")  # ollama | llamacpp: a llama-server (OpenAI-style API) at OLLAMA_URL, see scripts/setup-llamacpp-remote.sh
+LLM_SHARES_GPU = LLM_BACKEND == "ollama" and any(h in OLLAMA for h in ("127.0.0.1", "localhost"))  # remote LLM: never evict either side
 WAKE_MAC = os.environ.get("WAKE_MAC")  # set to the LLM box's MAC and it gets a Wake-on-LAN packet when its Ollama is down (it powers off when idle)
 NUM_CTX = 24576  # one context size for every Ollama call: a different num_ctx reloads the model (14 s) and drops its KV cache
 CHARS_PER_TOKEN = 2.4  # measured for Hinglish on qwen3.6; prompts longer than NUM_CTX are silently cut in half by Ollama
@@ -166,7 +167,7 @@ class Models:
             else:
                 from qwen_asr import Qwen3ASRModel
                 self._asr = Qwen3ASRModel.from_pretrained("Qwen/Qwen3-ASR-1.7B", dtype=torch.bfloat16, device_map="cuda:0",
-                                                          max_inference_batch_size=8, max_new_tokens=3072)
+                                                          max_inference_batch_size=8, max_new_tokens=ASR_MAX_NEW_TOKENS)
         return self._asr
 
     def aligner(self):
@@ -223,8 +224,10 @@ def split_long(audio, clips, max_len=30.0, search=8.0):
     return out
 
 
-def transcribe_clips(audio, clips, lang, status=lambda d: None):
-    """audio: float32 16k mono. -> [(text, lang)] per clip."""
+def transcribe_clips(audio, clips, lang, status=lambda d: None, context=None):
+    """audio: float32 16k mono. -> [(text, lang)] per clip. context: the hint sentence, if not the default one."""
+    if context is None:
+        context = "" if lang == "hi" else HINGLISH_CONTEXT
     n = len(audio)
     pad = int(0.3 * SR)
     arrays = [audio[max(0, int(s * SR) - pad): min(n, int(e * SR) + pad)] for s, e, _ in clips]
@@ -234,14 +237,14 @@ def transcribe_clips(audio, clips, lang, status=lambda d: None):
         for i, a in enumerate(arrays):
             status(f"{i}/{len(arrays)}")
             segs, info = model.transcribe(a, language=lang, beam_size=5, vad_filter=False, condition_on_previous_text=False,
-                                          initial_prompt=None if lang == "hi" else HINGLISH_CONTEXT)
+                                          initial_prompt=context or None)
             res.append((" ".join(s.text.strip() for s in segs), info.language))
         return res
     res = []
     for i in range(0, len(arrays), 8):
         status(f"{i}/{len(arrays)}")
         results = model.transcribe(audio=[(a, SR) for a in arrays[i:i + 8]], language=LANG_NAMES.get(lang, "English"),
-                                   context="" if lang == "hi" else HINGLISH_CONTEXT)
+                                   context=context)
         res += [(strip_context(r.text), r.language) for r in results]
     return res
 
@@ -383,14 +386,14 @@ def magic_packet(mac):
 def llm_up(timeout=2):
     import urllib.request
     try:  # GET: Ollama's idle check on the other box only counts POSTs, so probing never keeps it awake
-        urllib.request.urlopen(OLLAMA + "/api/version", timeout=timeout).read()
+        urllib.request.urlopen(OLLAMA + ("/health" if LLM_BACKEND == "llamacpp" else "/api/version"), timeout=timeout).read()  # llama-server answers 503 until the model is loaded
         return True
     except Exception:
         return False
 
 
-def wake_llm(wait=150):
-    """Boot the LLM box over Wake-on-LAN if its Ollama is not answering and wait for it (~30 s cold). No-op without WAKE_MAC."""
+def wake_llm(wait=300):
+    """Boot the LLM box over Wake-on-LAN if its LLM is not answering and wait for it (Ollama ~45 s cold; llama-server also has to load the model). No-op without WAKE_MAC."""
     if not WAKE_MAC or llm_up():
         return
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -401,14 +404,24 @@ def wake_llm(wait=150):
         time.sleep(3)
 
 
-def llm_messages(messages, schema, num_predict=None, temperature=0.1):
+def llm_messages(messages, schema, num_predict=None, temperature=0.1, timeout=1800, wake=True):
     import urllib.request
-    wake_llm()
+    if wake:
+        wake_llm()
+    if LLM_BACKEND == "llamacpp":
+        body = {"messages": messages, "temperature": temperature, "chat_template_kwargs": {"enable_thinking": False},
+                "response_format": {"type": "json_schema", "json_schema": {"name": "out", "strict": True, "schema": schema}}, **({"max_tokens": num_predict} if num_predict else {})}
+        req = urllib.request.Request(OLLAMA + "/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            res = json.loads(r.read())["choices"][0]
+        if res["finish_reason"] == "length":
+            raise ValueError(f"the model ran past {num_predict or NUM_CTX} tokens")
+        return json.loads(res["message"]["content"])
     opts = {"temperature": temperature, "num_ctx": NUM_CTX, **({"num_predict": num_predict} if num_predict else {})}
     body = {"model": LLM_MODEL, "stream": False, "think": False, "keep_alive": "5m" if LLM_SHARES_GPU else -1, "format": schema,
             "options": opts, "messages": messages}
     req = urllib.request.Request(OLLAMA + "/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=1800) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         res = json.loads(r.read())
     if res.get("done_reason") == "length":   # it ran out of room mid-answer: a repetition loop, not a short reply
         raise ValueError(f"the model ran past {num_predict or NUM_CTX} tokens")
@@ -476,18 +489,33 @@ def summarize(segments, speakers, status=lambda d: None):
     return llm_json(SUMMARY_PROMPT, text, SUMMARY_SCHEMA)
 
 
+_LOOP = re.compile(r"(.{6,300}?)(?:\s*\1){3,}", re.S)
+
+
+def collapse_loops(text):
+    """A recogniser stuck in a loop ("x y z x y z x y z ...", seen at 13,000 characters) keeps two copies. Normal turns are untouched."""
+    return _LOOP.sub(lambda m: m.group(1) + " " + m.group(1), text) if len(text) > 600 else text
+
+
 def hinglish_english(segments, status, batch_fn=None):
     """Fills seg['hinglish'] / seg['english'] in place. Returns a warning string or ''.
     A batch the model gets wrong keeps its raw words and the rest carry on; an unreachable Ollama stops the pass."""
     batch_fn = batch_fn or llm_batch
+    import gate
     todo = [(i, s) for i, s in enumerate(segments) if s["text"]]
+    src = {i: collapse_loops(s["text"]) for i, s in todo}
+    send = gate.hindi_turns([src[i] for i, _ in todo])   # all True until a gate has been trained (gate.py)
+    for (i, s), go in zip(todo, send):
+        if not go:   # English: both fields are the words as spoken, exactly what the prompt asks the LLM to do with them
+            s["hinglish"] = s["english"] = src[i]
+    todo = [x for x, go in zip(todo, send) if go]
     B = 15
     kept_raw, err = 0, None
     for k in range(0, len(todo), B):
         status(f"{k}/{len(todo)}")
         batch = todo[k:k + B]
         try:
-            got = batch_fn([{"i": i, "text": s["text"]} for i, s in batch])
+            got = batch_fn([{"i": i, "text": src[i]} for i, s in batch])
         except (ValueError, KeyError, TypeError) as e:
             got, kept_raw, err = {}, kept_raw + len(batch), e
         except Exception as e:
@@ -496,8 +524,8 @@ def hinglish_english(segments, status, batch_fn=None):
             return f"Hinglish/English pass failed ({type(e).__name__}: {str(e)[:120]}); is Ollama running with {LLM_MODEL}?"
         for i, s in batch:
             o = got.get(i, {})
-            s["hinglish"] = o.get("hinglish") or s["text"]
-            s["english"] = o.get("english") or s["text"]
+            s["hinglish"] = o.get("hinglish") or src[i]
+            s["english"] = o.get("english") or src[i]
     if kept_raw:
         return f"{kept_raw} of {len(todo)} turns kept their raw words: the model's rewrite was unusable ({type(err).__name__}: {str(err)[:100]})."
     return ""
@@ -576,7 +604,7 @@ def run(note_dir):
 
         note = {"id": note_dir.name, "title": meta.get("title") or note_dir.name, "created": meta.get("created") or datetime.datetime.now().isoformat(timespec="seconds"),
                 "duration": round(duration, 1), "language": cfg["language"],
-                "backend": ("qwen3-asr-1.7b" + ("+mms-align" if ASR_MODE == "window" else "")) if ASR_BACKEND == "qwen" else "whisper-large-v3",
+                "backend": "qwen3-asr-1.7b" if ASR_BACKEND == "qwen" else "whisper-large-v3",   # run() transcribes one clip per speaker turn; transcribe_windows + align_words below are not wired in
                 "speakers": spk_names, "folder": meta.get("folder", ""),
                 "summary": summ.get("summary", ""), "action_items": summ.get("action_items", []),
                 "embeddings": embs, "segments": segments}
@@ -607,6 +635,7 @@ if __name__ == "__main__":
     assert strip_context("Kal ka plan. toh toh basically hum log yeh recording transcribe kar rahe hain, baaki details baad mein dekhenge. These are") == "Kal ka plan. These are"
     assert strip_context("Basically, we are transcribing this recording. We will see the rest of the details later.") == ""
     assert strip_context("Okay. Details baad mein bhejna.") == "Okay. Details baad mein bhejna."
+    assert collapse_loops("ab cd ef " * 100) == "ab cd ef ab cd ef " and collapse_loops("so so so so") == "so so so so"
     assert merge_turns([(0, 1, "A"), (1.2, 2, "A"), (2.5, 3, "B"), (3.1, 3.2, "B")]) == [(0, 2, "A"), (2.5, 3.2, "B")]
     assert NUM_CTX == 24576 and "num_ctx" not in llm_json.__code__.co_varnames
     assert magic_packet("00:11:22:AA:bb:cc") == b"\xff" * 6 + b"\x00\x11\x22\xaa\xbb\xcc" * 16 and len(magic_packet("00:11:22:aa:bb:cc")) == 102

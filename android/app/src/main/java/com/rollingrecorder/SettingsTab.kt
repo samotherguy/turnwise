@@ -41,131 +41,32 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-private class ServerState(val settings: JSONObject, val voices: Map<String, Int>)
-
 @Composable
 fun SettingsTab(padding: PaddingValues) {
-    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val settings = remember { Settings(context) }
     var reconnect by remember { mutableIntStateOf(0) }
-    val polled = rememberPolled("server|$reconnect", cacheKey = "server") { ServerState(Api.settings(), Api.speakers()) }
-    var forgetting by remember { mutableStateOf<String?>(null) }
-    var saveError by remember { mutableStateOf<String?>(null) }
-    val st = polled.value
-    val s = st?.settings
-
-    fun put(key: String, value: Any) {
-        scope.launch {
-            try {
-                val fresh = Api.putSettings(JSONObject().put(key, value))
-                polled.value = ServerState(fresh, polled.value?.voices ?: emptyMap())
-                saveError = null
-            } catch (t: Throwable) { saveError = errorText(t) }
-        }
-    }
-
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { PageTitle("Settings") }
         item { Column { ListenerSettings(onAddressChanged = { reconnect++ }) } }
+        item {
+            DictationPanel(
+                settings, sessions = false,
+                setup = "To use it: Android Settings › General management › Keyboard list and default › turn on Turnwise. " +
+                    "Then, in any text box, pick Turnwise with the keyboard button at the bottom right.",
+                noSmart = " On this phone only the basic clean-up applies; Turnwise AI does all of it.",
+                matchApp = true,
+                snippets = true,
+            )
+        }
+        item { RecentDictations(settings) }
         item { OnDevicePanel() }
-        item { PowerPanel() }
+        item { PowerPanel(settings) }
         if (BuildConfig.CALL_CAPTURE) item { CallsPanel() }
         item { CardputerGuide() }
-        polled.error?.let { item { Banner(it, error = true) } }
-        saveError?.let { item { Banner("Not saved: $it", error = true) } }
-        if (s != null) {
-            item {
-                Panel {
-                    SectionTitle("Speaker detection")
-                    val ok = s.optString("diarization") == "ok"
-                    Text(if (ok) "On" else "Off", style = MaterialTheme.typography.bodyLarge, color = if (ok) Green else Color(0xFFFF9B9B))
-                    Text(
-                        if (ok) "pyannote community-1 on the server GPU."
-                        else "${s.optString("diarization")}. Accept the model terms at huggingface.co/pyannote/speaker-diarization-community-1, put HF_TOKEN in ~/.config/audio-notes/env and restart the service.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            item {
-                Panel {
-                    SectionTitle("Known voices")
-                    if (st.voices.isEmpty()) Text("None yet. Open a note and tap a speaker's name to name them.", style = MaterialTheme.typography.bodySmall)
-                    st.voices.entries.sortedBy { it.key.lowercase() }.forEach { (name, n) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            VoiceChip(name, 36.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(name, style = MaterialTheme.typography.bodyLarge)
-                                Text("$n voice sample${if (n == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall)
-                            }
-                            TextButton(onClick = { forgetting = name }) { Text("Forget", color = MaterialTheme.colorScheme.error) }
-                        }
-                    }
-                    Stepper(
-                        "Match threshold", "How alike a voice must sound to be recognised",
-                        "%.2f".format(s.optDouble("match_threshold", 0.55)),
-                        onMinus = { put("match_threshold", (s.optDouble("match_threshold", 0.55) - 0.05).coerceAtLeast(0.3).round2()) },
-                        onPlus = { put("match_threshold", (s.optDouble("match_threshold", 0.55) + 0.05).coerceAtMost(0.95).round2()) },
-                    )
-                }
-            }
-            item {
-                Panel {
-                    SectionTitle("Transcription")
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Remove background noise", style = MaterialTheme.typography.bodyLarge)
-                            Text("Cleans the audio before transcribing", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(
-                            s.optBoolean("denoise", true), { put("denoise", it) },
-                            colors = SwitchDefaults.colors(checkedTrackColor = Green, checkedThumbColor = Color.Black),
-                        )
-                    }
-                    Stepper(
-                        "Noise attenuation", "How hard noise is pushed down", "${s.optInt("atten_db", 30)} dB",
-                        onMinus = { put("atten_db", (s.optInt("atten_db", 30) - 5).coerceAtLeast(5)) },
-                        onPlus = { put("atten_db", (s.optInt("atten_db", 30) + 5).coerceAtMost(100)) },
-                    )
-                    Text("Language", style = MaterialTheme.typography.bodyLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("auto" to "Hindi + English", "hi" to "Hindi", "en" to "English").forEach { (k, l) ->
-                            Pill(l, s.optString("language", "auto") == k) { put("language", k) }
-                        }
-                    }
-                    Text(
-                        "Speech: ${s.optString("asr_backend")} · Hinglish, English and summaries: ${s.optString("llm")} via Ollama",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            item {
-                Panel {
-                    SectionTitle("Account")
-                    val login = s.optString("login")
-                    Text(
-                        if (login.isEmpty()) "Owner (local)" else s.optString("name").ifEmpty { login },
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        if (s.optBoolean("owner")) "Your own notes, voices and Claude chats." else "Your notes are only visible to you.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        }
-    }
-
-    forgetting?.let { name ->
-        ConfirmDialog("Forget $name's voice?", "Their name is removed from every note so the labels can be redone.", "Forget", true, { forgetting = null }) {
-            forgetting = null
-            scope.launch {
-                try { Api.forgetSpeaker(name); polled.refresh(); Bus.notesVersion++ } catch (t: Throwable) { saveError = errorText(t) }
-            }
-        }
+        item { ServerPanels(AndroidBackend, reconnect) }
     }
 }
-
-private fun Double.round2() = Math.round(this * 100) / 100.0
 
 /** How the Cardputer recorder fits in, for the Settings page. */
 @Composable
@@ -185,7 +86,7 @@ private fun CardputerGuide() {
                 "Home menu" to "Arrows and Enter, or a number, open an app. The ` key (top left, esc) always returns home.",
                 "1 Recorder" to "Elapsed time and what is on the card. m keeps the last 30 minutes safe from the rolling buffer. r stops and starts listening.",
                 "2 Aircon" to "Mitsubishi Electric remote through the infrared LED on the top edge. p power, - and = temperature, m mode, f fan, Enter resends.",
-                "3 GPU box" to "Shows whether com and com-2 are on. w wakes com, l wakes com-2, o twice shuts com down. Works through the waker phone at home.",
+                "3 GPU box" to "Shows whether the GPU box and the LLM box are on. w wakes the GPU box, l wakes the LLM box, o twice shuts the GPU box down. Works through the waker phone at home.",
                 "4 Bookmark" to "Type a label and press Enter: it is stamped with the time and keeps that chunk. Useful mid-meeting.",
                 "5 Clock" to "A big clock, the date, and how much is buffered.",
                 "6 Network" to "Which Wi-Fi it is on and its address. w turns Wi-Fi off to save battery; the app then cannot reach it until you turn it back on.",
@@ -199,7 +100,7 @@ private fun CardputerGuide() {
     }
 }
 
-/** Wake or shut down the Turnwise box (com) and the LLM box (com-2) through the waker phone. */
+/** Wake or shut down the Turnwise box and the LLM box through the waker phone. */
 /** Where recordings are transcribed, and the models the phone needs for its own pipeline. */
 @Composable
 private fun OnDevicePanel() {
@@ -290,77 +191,4 @@ private fun CallsPanel() {
     }
 }
 
-@Composable
-private fun PowerPanel() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val settings = remember { Settings(context) }
-    val scope = rememberCoroutineScope()
-    var wakerUrl by remember { mutableStateOf(settings.wakerUrl) }
-    var msg by remember { mutableStateOf<String?>(null) }
-    var confirmOff by remember { mutableStateOf<Boolean?>(null) }   // false = com, true = com-2
-    val polled = rememberPolled("waker|$wakerUrl", cacheKey = "waker", every = { 5_000L }) { withContext(Dispatchers.IO) { Waker.status() } }
-    val st = polled.value
 
-    fun run(label: String, action: () -> String?) {
-        scope.launch {
-            msg = label
-            msg = try { withContext(Dispatchers.IO) { action() } } catch (t: Throwable) { errorText(t) }
-            polled.refresh()
-        }
-    }
-
-    @Composable
-    fun Machine(name: String, role: String, up: Boolean?, llm: Boolean) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).background(when (up) { true -> Green; false -> Color(0xFFFF6B6B); null -> Mist }, CircleShape))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.bodyLarge)
-                Text(when (up) { true -> "Online · $role"; false -> "Off · $role"; null -> role }, style = MaterialTheme.typography.bodySmall)
-            }
-            TextButton(enabled = up == false, onClick = { run("Waking $name…") { if (llm) { Waker.wake(true); "Wake sent to $name." } else if (Waker.wakeAndWait()) "$name is up." else "$name did not come up. Try again." } }) { Text("Wake", color = if (up == false) Green else Mist) }
-            TextButton(enabled = up == true, onClick = { confirmOff = llm }) { Text("Off", color = if (up == true) MaterialTheme.colorScheme.error else Mist) }
-        }
-    }
-
-    Panel {
-        SectionTitle("Power")
-        Machine("com", "Turnwise server", st?.server, llm = false)
-        Machine("com-2", "LLM box", st?.llm, llm = true)
-        polled.error?.let { Text("Waker: $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF9B9B)) }
-        msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        OutlinedTextField(
-            value = wakerUrl,
-            onValueChange = { wakerUrl = it; settings.wakerUrl = it },
-            label = { Text("Waker address") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text("The always-on phone that wakes the server. When Turnwise does not answer, the app asks it to wake the box and waits.", style = MaterialTheme.typography.bodySmall)
-    }
-
-    confirmOff?.let { llm ->
-        val name = if (llm) "com-2" else "com"
-        ConfirmDialog("Shut down $name?", "It powers off in a few seconds. Nothing wakes it again until you tap Wake or send a recording.", "Shut down", true, { confirmOff = null }) {
-            confirmOff = null
-            run("Shutting down $name…") { Waker.off(llm)?.let { "Could not shut down $name: $it" } ?: "$name is shutting down." }
-        }
-    }
-}
-
-@Composable
-private fun Stepper(label: String, sub: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(sub, style = MaterialTheme.typography.bodySmall)
-        }
-        Box(Modifier.size(40.dp).background(Raised, CircleShape), contentAlignment = Alignment.Center) {
-            IconButton(onClick = onMinus) { Icon(Icons.Rounded.Remove, "Less", tint = Color.White) }
-        }
-        Text(value, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Box(Modifier.size(40.dp).background(Raised, CircleShape), contentAlignment = Alignment.Center) {
-            IconButton(onClick = onPlus) { Icon(Icons.Rounded.Add, "More", tint = Color.White) }
-        }
-    }
-}

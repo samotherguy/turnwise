@@ -1,0 +1,727 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0CD4A30E8CAE5C6A99AEBD40 /* ramona_alert.png in Resources */ = {isa = PBXBuildFile; fileRef = 17D1B511D9E25CC311ED61F9 /* ramona_alert.png */; };
+		0F7D7BF9C3E9138944E3684C /* TurnwiseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45EB615FD085419932D1B469 /* TurnwiseApp.swift */; };
+		1BC0B83EFFA3715B6BCEB59D /* frito_sit_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 592FF5278F66AD90B3576693 /* frito_sit_blink.png */; };
+		265FB71A400FFC774F84F9A5 /* ramona_sit_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 476EB8E0049604AFA800E4AE /* ramona_sit_blink.png */; };
+		28F466F3339403F0E15EE75E /* ListenActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7043BCDA917F7B79662E2A32 /* ListenActivity.swift */; };
+		48252EEAE4A0A20933DB6FBD /* frito_alert.png in Resources */ = {isa = PBXBuildFile; fileRef = E8924F99B6B1F33AAB19A560 /* frito_alert.png */; };
+		48773D4AAB29E7242FC19AEF /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
+		4A14E2294B2351321EC506A1 /* ListenWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46299D8277481BD8D341304 /* ListenWidget.swift */; };
+		4C5DD228A14695657E2007CF /* frito_sit.png in Resources */ = {isa = PBXBuildFile; fileRef = DBFEE6A18E1F46A771263714 /* frito_sit.png */; };
+		4D271435B65329FB6DE93444 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 339FB18C590AF5BE7E2CA800 /* Assets.xcassets */; };
+		4F1897E63CCF1F2E447EE613 /* ListenShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1F3886349E597331449072 /* ListenShared.swift */; };
+		575331139E5E13ACE0F3CF8E /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28EED01C588E2BC551E8E46 /* Dictation.swift */; };
+		58EF68FD3CD7618A81782C7B /* frito_alert_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 8645704051437AF4F0F57D9F /* frito_alert_blink.png */; };
+		86DA19EB9AAC3A4BA5FCC5D7 /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
+		8BABE323C37D4875A85B3B37 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC716AE9A92DBB0CA3665093 /* KeyboardViewController.swift */; };
+		8C8C2A870570052293847792 /* cats in Resources */ = {isa = PBXBuildFile; fileRef = BEFA23F6E602E6CE9F64C97B /* cats */; };
+		8CC8A4A18D547067980292F5 /* DictationShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */; };
+		8D2D0E3EDD72F0D26404F5B7 /* ramona_alert_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 6D122DED295DA09348B0A42E /* ramona_alert_blink.png */; };
+		8E83983C205B0225EE8C1226 /* ListenActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7043BCDA917F7B79662E2A32 /* ListenActivity.swift */; };
+		8FFEC86D2160C80516E008FC /* ramona_sit.png in Resources */ = {isa = PBXBuildFile; fileRef = BA64F4742D2F72C874E0EEE4 /* ramona_sit.png */; };
+		907F37A8D79076A96AB4C9EE /* frito_think.png in Resources */ = {isa = PBXBuildFile; fileRef = DEC2E0897A364D9B408D5D48 /* frito_think.png */; };
+		A45ECAA0BF9B629F2F369D90 /* TurnwiseKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 78F37C4318CD03EB0E01297D /* TurnwiseKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		ABB8D59837BA42A596D232C1 /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
+		C7CDC7955C20E1FC1D3209CF /* ListenShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1F3886349E597331449072 /* ListenShared.swift */; };
+		CAEE9EF6C704C811ECB0D39F /* DictationShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */; };
+		CBE459C9FFB4A1B607B42FAF /* DictationShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */; };
+		CFAFE5EF5DF22E79DCE5DB42 /* ramona_think.png in Resources */ = {isa = PBXBuildFile; fileRef = 7C6F116E22765872D2EC1F2C /* ramona_think.png */; };
+		D3426AE4677FDDD2F365821B /* ramona_think_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 15DD6D00E5F6BFFE39A21729 /* ramona_think_blink.png */; };
+		D3DAC5BAFC25E7949D8E4724 /* DictationWelcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */; };
+		D7FCF57F9D3D2A64AB2A3CBD /* frito_think_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 4BD99A8AF98263F39D7934A7 /* frito_think_blink.png */; };
+		D8CB875ADBA46BBF0B6825D9 /* TurnwiseWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5B82EC4C1B4A54CE80FC9DB9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 216D42A67005DAD0018FD2A1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B80BEBF53FEAA7D46CC9646F;
+			remoteInfo = TurnwiseKeyboard;
+		};
+		87A2916DDD681397D7571288 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 216D42A67005DAD0018FD2A1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 42D567CA117355ED06DFA802;
+			remoteInfo = TurnwiseWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		D483D2374CD62CA01F163557 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				D8CB875ADBA46BBF0B6825D9 /* TurnwiseWidget.appex in Embed Foundation Extensions */,
+				A45ECAA0BF9B629F2F369D90 /* TurnwiseKeyboard.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		008BD9041CF6E66C430E1135 /* Keyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Keyboard.entitlements; sourceTree = "<group>"; };
+		0559D94F65DE73B220B60351 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		15DD6D00E5F6BFFE39A21729 /* ramona_think_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_think_blink.png; sourceTree = "<group>"; };
+		17D1B511D9E25CC311ED61F9 /* ramona_alert.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_alert.png; sourceTree = "<group>"; };
+		217AD16C71FDC38659BFF8DD /* Turnwise.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Turnwise.entitlements; sourceTree = "<group>"; };
+		275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationWelcome.swift; sourceTree = "<group>"; };
+		2A1473C8A9CF4164D4A33614 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		339FB18C590AF5BE7E2CA800 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		45EB615FD085419932D1B469 /* TurnwiseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurnwiseApp.swift; sourceTree = "<group>"; };
+		476EB8E0049604AFA800E4AE /* ramona_sit_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_sit_blink.png; sourceTree = "<group>"; };
+		4BD99A8AF98263F39D7934A7 /* frito_think_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_think_blink.png; sourceTree = "<group>"; };
+		4C84430435AC4BD6507159D5 /* KeyboardConfig.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = KeyboardConfig.xcconfig; sourceTree = "<group>"; };
+		592FF5278F66AD90B3576693 /* frito_sit_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_sit_blink.png; sourceTree = "<group>"; };
+		6D122DED295DA09348B0A42E /* ramona_alert_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_alert_blink.png; sourceTree = "<group>"; };
+		7043BCDA917F7B79662E2A32 /* ListenActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenActivity.swift; sourceTree = "<group>"; };
+		78F37C4318CD03EB0E01297D /* TurnwiseKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TurnwiseKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		7C6F116E22765872D2EC1F2C /* ramona_think.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_think.png; sourceTree = "<group>"; };
+		7DA0F916AC4DF71519FF2731 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8645704051437AF4F0F57D9F /* frito_alert_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_alert_blink.png; sourceTree = "<group>"; };
+		8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationShared.swift; sourceTree = "<group>"; };
+		9D6A4A8C8A8D72101C1F826B /* WidgetConfig.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WidgetConfig.xcconfig; sourceTree = "<group>"; };
+		B4253B2B0382648A6A3AD23D /* Turnwise.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Turnwise.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BA64F4742D2F72C874E0EEE4 /* ramona_sit.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_sit.png; sourceTree = "<group>"; };
+		BD21E3950B77172C377926FA /* Widget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Widget.entitlements; sourceTree = "<group>"; };
+		BEFA23F6E602E6CE9F64C97B /* cats */ = {isa = PBXFileReference; lastKnownFileType = folder; name = cats; path = ../android/app/src/main/assets/cats; sourceTree = SOURCE_ROOT; };
+		C28EED01C588E2BC551E8E46 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
+		D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TurnwiseWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		DBFEE6A18E1F46A771263714 /* frito_sit.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_sit.png; sourceTree = "<group>"; };
+		DEC2E0897A364D9B408D5D48 /* frito_think.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_think.png; sourceTree = "<group>"; };
+		E8924F99B6B1F33AAB19A560 /* frito_alert.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_alert.png; sourceTree = "<group>"; };
+		F46299D8277481BD8D341304 /* ListenWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenWidget.swift; sourceTree = "<group>"; };
+		F8ABE1B6E1811CBB14E68065 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		FC1F3886349E597331449072 /* ListenShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenShared.swift; sourceTree = "<group>"; };
+		FC716AE9A92DBB0CA3665093 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		FD907749BF146AF2AA1175EF /* DictationCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationCleanup.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		27296227D94178B41B63790C /* Keyboard */ = {
+			isa = PBXGroup;
+			children = (
+				0559D94F65DE73B220B60351 /* Info.plist */,
+				008BD9041CF6E66C430E1135 /* Keyboard.entitlements */,
+				FC716AE9A92DBB0CA3665093 /* KeyboardViewController.swift */,
+				E97008DCD8AABE45583C6B06 /* Cats */,
+			);
+			path = Keyboard;
+			sourceTree = "<group>";
+		};
+		29ECFA35EB6ADBABCB16B348 /* ios */ = {
+			isa = PBXGroup;
+			children = (
+				2A1473C8A9CF4164D4A33614 /* Config.xcconfig */,
+				4C84430435AC4BD6507159D5 /* KeyboardConfig.xcconfig */,
+				9D6A4A8C8A8D72101C1F826B /* WidgetConfig.xcconfig */,
+			);
+			name = ios;
+			path = .;
+			sourceTree = "<group>";
+		};
+		2B23CB8BEE1D8A4CAC1773C5 /* Turnwise */ = {
+			isa = PBXGroup;
+			children = (
+				339FB18C590AF5BE7E2CA800 /* Assets.xcassets */,
+				C28EED01C588E2BC551E8E46 /* Dictation.swift */,
+				275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */,
+				7DA0F916AC4DF71519FF2731 /* Info.plist */,
+				217AD16C71FDC38659BFF8DD /* Turnwise.entitlements */,
+				45EB615FD085419932D1B469 /* TurnwiseApp.swift */,
+			);
+			path = Turnwise;
+			sourceTree = "<group>";
+		};
+		43345BCC840A0CDAB31AA2EB = {
+			isa = PBXGroup;
+			children = (
+				BEFA23F6E602E6CE9F64C97B /* cats */,
+				4F70EA4C9A34D41D1B22029C /* Common */,
+				29ECFA35EB6ADBABCB16B348 /* ios */,
+				27296227D94178B41B63790C /* Keyboard */,
+				2B23CB8BEE1D8A4CAC1773C5 /* Turnwise */,
+				821C4AAEA4F6614255F0CC95 /* Widget */,
+				6A397D4CA8CBA26C4293CAC4 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		4F70EA4C9A34D41D1B22029C /* Common */ = {
+			isa = PBXGroup;
+			children = (
+				FD907749BF146AF2AA1175EF /* DictationCleanup.swift */,
+				8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */,
+				7043BCDA917F7B79662E2A32 /* ListenActivity.swift */,
+				FC1F3886349E597331449072 /* ListenShared.swift */,
+			);
+			path = Common;
+			sourceTree = "<group>";
+		};
+		6A397D4CA8CBA26C4293CAC4 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B4253B2B0382648A6A3AD23D /* Turnwise.app */,
+				78F37C4318CD03EB0E01297D /* TurnwiseKeyboard.appex */,
+				D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		821C4AAEA4F6614255F0CC95 /* Widget */ = {
+			isa = PBXGroup;
+			children = (
+				F8ABE1B6E1811CBB14E68065 /* Info.plist */,
+				F46299D8277481BD8D341304 /* ListenWidget.swift */,
+				BD21E3950B77172C377926FA /* Widget.entitlements */,
+			);
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		E97008DCD8AABE45583C6B06 /* Cats */ = {
+			isa = PBXGroup;
+			children = (
+				8645704051437AF4F0F57D9F /* frito_alert_blink.png */,
+				E8924F99B6B1F33AAB19A560 /* frito_alert.png */,
+				592FF5278F66AD90B3576693 /* frito_sit_blink.png */,
+				DBFEE6A18E1F46A771263714 /* frito_sit.png */,
+				4BD99A8AF98263F39D7934A7 /* frito_think_blink.png */,
+				DEC2E0897A364D9B408D5D48 /* frito_think.png */,
+				6D122DED295DA09348B0A42E /* ramona_alert_blink.png */,
+				17D1B511D9E25CC311ED61F9 /* ramona_alert.png */,
+				476EB8E0049604AFA800E4AE /* ramona_sit_blink.png */,
+				BA64F4742D2F72C874E0EEE4 /* ramona_sit.png */,
+				15DD6D00E5F6BFFE39A21729 /* ramona_think_blink.png */,
+				7C6F116E22765872D2EC1F2C /* ramona_think.png */,
+			);
+			path = Cats;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		42D567CA117355ED06DFA802 /* TurnwiseWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2B1F21806A5B61A4CA1E45FB /* Build configuration list for PBXNativeTarget "TurnwiseWidget" */;
+			buildPhases = (
+				4EFF956F0B12B247AA32E86A /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TurnwiseWidget;
+			packageProductDependencies = (
+			);
+			productName = TurnwiseWidget;
+			productReference = D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		575BEE7B04355BCAB5C16742 /* Turnwise */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C13E5647410AD263763B965D /* Build configuration list for PBXNativeTarget "Turnwise" */;
+			buildPhases = (
+				5F678CEA45C85541C6829554 /* Build shared Kotlin framework */,
+				9858CAA6247C9151573D0913 /* Sources */,
+				45BB224A0A83A1D1747186E6 /* Resources */,
+				D483D2374CD62CA01F163557 /* Embed Foundation Extensions */,
+				31B029BD4A18177A17338BB9 /* Server addresses */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7913D2D2CCE9976BE9642BDB /* PBXTargetDependency */,
+				243165E1D73860E33143C901 /* PBXTargetDependency */,
+			);
+			name = Turnwise;
+			packageProductDependencies = (
+			);
+			productName = Turnwise;
+			productReference = B4253B2B0382648A6A3AD23D /* Turnwise.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B80BEBF53FEAA7D46CC9646F /* TurnwiseKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 835B45DF387103BE7BD1A25B /* Build configuration list for PBXNativeTarget "TurnwiseKeyboard" */;
+			buildPhases = (
+				F1C75FFCCD9BFD73FEB699C4 /* Sources */,
+				321A51A63078D78AC1BC2432 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TurnwiseKeyboard;
+			packageProductDependencies = (
+			);
+			productName = TurnwiseKeyboard;
+			productReference = 78F37C4318CD03EB0E01297D /* TurnwiseKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		216D42A67005DAD0018FD2A1 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					42D567CA117355ED06DFA802 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					575BEE7B04355BCAB5C16742 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					B80BEBF53FEAA7D46CC9646F = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 00798CC418A7BBFCE11B6186 /* Build configuration list for PBXProject "Turnwise" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 43345BCC840A0CDAB31AA2EB;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 6A397D4CA8CBA26C4293CAC4 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				575BEE7B04355BCAB5C16742 /* Turnwise */,
+				42D567CA117355ED06DFA802 /* TurnwiseWidget */,
+				B80BEBF53FEAA7D46CC9646F /* TurnwiseKeyboard */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		321A51A63078D78AC1BC2432 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				48252EEAE4A0A20933DB6FBD /* frito_alert.png in Resources */,
+				58EF68FD3CD7618A81782C7B /* frito_alert_blink.png in Resources */,
+				4C5DD228A14695657E2007CF /* frito_sit.png in Resources */,
+				1BC0B83EFFA3715B6BCEB59D /* frito_sit_blink.png in Resources */,
+				907F37A8D79076A96AB4C9EE /* frito_think.png in Resources */,
+				D7FCF57F9D3D2A64AB2A3CBD /* frito_think_blink.png in Resources */,
+				0CD4A30E8CAE5C6A99AEBD40 /* ramona_alert.png in Resources */,
+				8D2D0E3EDD72F0D26404F5B7 /* ramona_alert_blink.png in Resources */,
+				8FFEC86D2160C80516E008FC /* ramona_sit.png in Resources */,
+				265FB71A400FFC774F84F9A5 /* ramona_sit_blink.png in Resources */,
+				CFAFE5EF5DF22E79DCE5DB42 /* ramona_think.png in Resources */,
+				D3426AE4677FDDD2F365821B /* ramona_think_blink.png in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		45BB224A0A83A1D1747186E6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4D271435B65329FB6DE93444 /* Assets.xcassets in Resources */,
+				8C8C2A870570052293847792 /* cats in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		31B029BD4A18177A17338BB9 /* Server addresses */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Server addresses";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The same gitignored file the Android build reads; only the two addresses are copied into the app.\n# Their own files, not Info.plist: Xcode may reprocess Info.plist after this phase.\nprops=\"$SRCROOT/../android/local.properties\"\nres=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nif [ \"$TURNWISE_STORE\" = YES ]; then\n  # Store build: none of your addresses go in; it opens on the public demo (demo/ in this repo).\n  printf '%s' \"https://turnwise-demo.tutp.workers.dev\" > \"$res/turnwise-url.txt\"\n  printf '' > \"$res/waker-url.txt\"\nelse\n  for key in turnwise waker; do\n    url=$(grep -E \"^$key\\.url=\" \"$props\" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')\n    printf '%s' \"${url%/}\" > \"$res/$key-url.txt\"\n  done\nfi\n";
+		};
+		5F678CEA45C85541C6829554 /* Build shared Kotlin framework */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build shared Kotlin framework";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "cd \"$SRCROOT/../android\"\n[ -d \"$JAVA_HOME\" ] || export JAVA_HOME=$(/usr/libexec/java_home -v 17 2>/dev/null || echo /opt/homebrew/opt/openjdk@17)\n[ -d \"$ANDROID_HOME\" ] || export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4EFF956F0B12B247AA32E86A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				86DA19EB9AAC3A4BA5FCC5D7 /* DictationCleanup.swift in Sources */,
+				8CC8A4A18D547067980292F5 /* DictationShared.swift in Sources */,
+				28F466F3339403F0E15EE75E /* ListenActivity.swift in Sources */,
+				4F1897E63CCF1F2E447EE613 /* ListenShared.swift in Sources */,
+				4A14E2294B2351321EC506A1 /* ListenWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9858CAA6247C9151573D0913 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				575331139E5E13ACE0F3CF8E /* Dictation.swift in Sources */,
+				48773D4AAB29E7242FC19AEF /* DictationCleanup.swift in Sources */,
+				CAEE9EF6C704C811ECB0D39F /* DictationShared.swift in Sources */,
+				D3DAC5BAFC25E7949D8E4724 /* DictationWelcome.swift in Sources */,
+				8E83983C205B0225EE8C1226 /* ListenActivity.swift in Sources */,
+				C7CDC7955C20E1FC1D3209CF /* ListenShared.swift in Sources */,
+				0F7D7BF9C3E9138944E3684C /* TurnwiseApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1C75FFCCD9BFD73FEB699C4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ABB8D59837BA42A596D232C1 /* DictationCleanup.swift in Sources */,
+				CBE459C9FFB4A1B607B42FAF /* DictationShared.swift in Sources */,
+				8BABE323C37D4875A85B3B37 /* KeyboardViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		243165E1D73860E33143C901 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B80BEBF53FEAA7D46CC9646F /* TurnwiseKeyboard */;
+			targetProxy = 5B82EC4C1B4A54CE80FC9DB9 /* PBXContainerItemProxy */;
+		};
+		7913D2D2CCE9976BE9642BDB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 42D567CA117355ED06DFA802 /* TurnwiseWidget */;
+			targetProxy = 87A2916DDD681397D7571288 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2982A9CFC9AC77F890D56A0A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		37565C2D7254962FBF7B7000 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A1473C8A9CF4164D4A33614 /* Config.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Turnwise/Turnwise.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				FRAMEWORK_SEARCH_PATHS = "$(SRCROOT)/../android/shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)";
+				INFOPLIST_FILE = Turnwise/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					Shared,
+				);
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		7D623E9B30920D9EDFA5AD97 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C84430435AC4BD6507159D5 /* KeyboardConfig.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Keyboard/Keyboard.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Keyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		8C4A731C11FB19659803A574 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A1473C8A9CF4164D4A33614 /* Config.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Turnwise/Turnwise.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				FRAMEWORK_SEARCH_PATHS = "$(SRCROOT)/../android/shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)";
+				INFOPLIST_FILE = Turnwise/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					Shared,
+				);
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		982BCC1B085D70EBB174ED2A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		9E46D5AB75A78514EC5D27F8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C84430435AC4BD6507159D5 /* KeyboardConfig.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Keyboard/Keyboard.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Keyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		ECDF501171C1937D1522467C /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9D6A4A8C8A8D72101C1F826B /* WidgetConfig.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Widget/Widget.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Widget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		EF2602A144DD2DE8BA1FDE43 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9D6A4A8C8A8D72101C1F826B /* WidgetConfig.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Widget/Widget.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Widget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		00798CC418A7BBFCE11B6186 /* Build configuration list for PBXProject "Turnwise" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				982BCC1B085D70EBB174ED2A /* Debug */,
+				2982A9CFC9AC77F890D56A0A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		2B1F21806A5B61A4CA1E45FB /* Build configuration list for PBXNativeTarget "TurnwiseWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EF2602A144DD2DE8BA1FDE43 /* Debug */,
+				ECDF501171C1937D1522467C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		835B45DF387103BE7BD1A25B /* Build configuration list for PBXNativeTarget "TurnwiseKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D623E9B30920D9EDFA5AD97 /* Debug */,
+				9E46D5AB75A78514EC5D27F8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C13E5647410AD263763B965D /* Build configuration list for PBXNativeTarget "Turnwise" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8C4A731C11FB19659803A574 /* Debug */,
+				37565C2D7254962FBF7B7000 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 216D42A67005DAD0018FD2A1 /* Project object */;
+}

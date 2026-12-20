@@ -13,22 +13,22 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** One MediaPlayer with Compose-observable state. Plays preview renders, saved clips and Turnwise notes. */
-class PreviewPlayer(private val context: Context) {
+class PreviewPlayer(private val context: Context) : Playback, ClipPreview {
     private var mp: MediaPlayer? = null
     private var file: File? = null
 
-    var title by mutableStateOf("")
+    override var title by mutableStateOf("")
         private set
-    var ready by mutableStateOf(false)
+    override var ready by mutableStateOf(false)
         private set
-    var playing by mutableStateOf(false)
+    override var playing by mutableStateOf(false)
         private set
-    var positionMs by mutableLongStateOf(0L)
+    override var positionMs by mutableLongStateOf(0L)
         private set
-    var durationMs by mutableLongStateOf(0L)
+    override var durationMs by mutableLongStateOf(0L)
         private set
     /** Set when a Turnwise note is loaded, so the mini player can show who is talking and step by turn. */
-    var noteId by mutableStateOf<String?>(null)
+    override var noteId by mutableStateOf<String?>(null)
         private set
     var segments by mutableStateOf<List<Segment>>(emptyList())
         private set
@@ -73,7 +73,7 @@ class PreviewPlayer(private val context: Context) {
         }
     }
 
-    fun unload() {
+    override fun unload() {
         mp?.release()
         mp = null
         file?.delete()
@@ -88,21 +88,26 @@ class PreviewPlayer(private val context: Context) {
         title = ""
     }
 
-    /** Index of the turn under the playhead, or -1. */
-    fun turnIndex(): Int = turnAt(segments, positionMs / 1000.0)
+    override suspend fun playNote(n: Note, url: String, sec: Double) {
+        if (noteId != n.id) load(null, Uri.parse(url), n.title, n)
+        playFrom((sec * 1000).toLong())
+    }
 
-    fun stepTurn(d: Int) {
+    /** Index of the turn under the playhead, or -1. */
+    override fun turnIndex(): Int = turnAt(segments, positionMs / 1000.0)
+
+    override fun stepTurn(d: Int) {
         if (segments.isEmpty()) return
         val i = (turnIndex() + d).coerceIn(0, segments.size - 1)
         playFrom((segments[i].start * 1000).toLong())
     }
 
-    fun toggle() {
+    override fun toggle() {
         val p = mp ?: return
         if (p.isPlaying) { p.pause(); playing = false } else { p.start(); playing = true }
     }
 
-    fun playFrom(ms: Long) {
+    override fun playFrom(ms: Long) {
         val p = mp ?: return
         val at = clamp(ms)
         p.seekTo(at.toInt())
@@ -111,7 +116,7 @@ class PreviewPlayer(private val context: Context) {
         positionMs = at
     }
 
-    fun seek(ms: Long) {
+    override fun seek(ms: Long) {
         mp?.seekTo(clamp(ms).toInt())
         positionMs = clamp(ms)
     }
@@ -123,9 +128,5 @@ class PreviewPlayer(private val context: Context) {
     }
 }
 
-/** Last turn starting at or before [sec] (10 ms slack, as in the web player). */
-fun turnAt(segs: List<Segment>, sec: Double): Int {
-    var i = -1
-    for (k in segs.indices) { if (segs[k].start <= sec + 0.01) i = k else break }
-    return i
-}
+/** Loads the note's audio into the shared player (once) and plays from [sec]. */
+suspend fun playNote(player: PreviewPlayer, n: Note, sec: Double) = player.playNote(n, Api.audioUrl(n.id), sec)

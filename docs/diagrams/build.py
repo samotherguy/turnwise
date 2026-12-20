@@ -167,7 +167,7 @@ def system():
                 "Everything runs on your machines and your tailnet. Only an owner's question sent to Claude leaves it.")
     # people and their devices
     card = Box(d, "card", 30, 130, 220, 96, "Cardputer", ["ESP32-S3 pocket recorder", "10 h rolling buffer on SD", "Wi-Fi API, mDNS"], "actor")
-    phone = Box(d, "phone", 30, 270, 220, 96, "Phone", ["Turnwise Android app", "always-on rolling buffer", "or the Cardputer as source"], "actor")
+    phone = Box(d, "phone", 30, 270, 220, 96, "Phone", ["Android or iPhone app", "rolling buffer, keyboard", "or the Cardputer as source"], "actor")
     web = Box(d, "web", 30, 410, 220, 80, "Phone or laptop", ["Turnwise web app (PWA)"], "actor")
     cc = Box(d, "cc", 30, 620, 220, 96, "Claude Code", ["CLI and skill, on the", "Turnwise machine"], "actor")
     waker = Box(d, "waker", 30, 760, 220, 120, "Waker phone", ["OnePlus 3, postmarketOS,", "always on, on the tailnet", "Wake-on-LAN for the machines,", "wake page, app button, proxy"], "actor")
@@ -175,7 +175,7 @@ def system():
     ts = Box(d, "ts", 300, 150, 170, 370, "Tailscale Serve", ["HTTPS on :8446", "", "adds the visitor's", "tailnet login to", "every request"], "ext")
     # the server
     srv = Box(d, "srv", 510, 100, 520, 800, "Turnwise machine (GPU)", ["One Python service, systemd user unit"], "panel", container=True)
-    api = Box(d, "api", 640, 160, 300, 110, "FastAPI · :8470", ["REST API and the web app", "one notes root per tailnet login", "no login header = local = owner"])
+    api = Box(d, "api", 640, 160, 300, 110, "FastAPI · :8470", ["REST API and the web app", "one notes root per tailnet login", "no login header = local = owner", "keyboard dictation: /api/dictate"])
     work = Box(d, "work", 530, 330, 210, 330, "GPU worker", ["one job at a time", "", "1  ffmpeg: mono WAV", "2  DeepFilterNet (CPU)", "3  pyannote: who spoke", "4  Qwen3-ASR + MMS align", "5  match known voices", "6  LLM: Hinglish, English,", "    title, summary, actions"], title_size=14)
     chat = Box(d, "chat", 810, 330, 200, 170, "Chat engine", ["bge-m3 index per note", "retrieve turns", "answer with citations", "sessions kept"])
     store = Box(d, "store", 640, 720, 300, 120, "Notes on disk", ["audio, meta, status per note", "transcript.json and .md", "chunks index, chats, voices"])
@@ -206,11 +206,11 @@ def system():
 # ---------- 2. the Android app ----------
 def android():
     d = Diagram(1320, 920, "Turnwise for Android: app architecture",
-                "Kotlin and Jetpack Compose on AndroidX, plus sherpa-onnx and a bundled llama.cpp server for the on-device mode. One foreground service owns the microphone.")
+                "Kotlin and Compose; the screens are shared with the iPhone app. sherpa-onnx and a bundled llama.cpp server for the on-device mode. One service owns the microphone.")
     you = Box(d, "you", 30, 170, 190, 90, "You, in the app", ["five tabs and the", "screens they open"], "actor")
     you2 = Box(d, "you2", 30, 492, 190, 96, "You, outside it", ["home-screen widget,", "notification buttons"], "actor")
     Box(d, "app", 250, 100, 770, 660, "Turnwise Android app", [], "panel", container=True)
-    screens = Box(d, "screens", 270, 140, 730, 170, "Screens (Compose)", [], "frame", container=True)
+    screens = Box(d, "screens", 270, 140, 730, 170, "Screens (Compose; Notes, Ask and Settings shared with the iPhone app)", [], "frame", container=True)
     names = [("Notes", ["list, search,", "note, transcript"]), ("Ask", ["chats with", "cited sources"]), ("Listen", ["phone buffer or", "the Cardputer"]), ("Clips", ["saved clips,", "send, share"]), ("Settings", ["window, server,", "voices, power"])]
     for i, (t, ls) in enumerate(names):
         Box(d, f"s{i}", 285 + i * 143, 175, 128, 74, t, ls)
@@ -229,10 +229,12 @@ def android():
     server = Box(d, "server", 1080, 330, 210, 110, "Turnwise server", ["over Tailscale, HTTPS", "the same API as the", "web app"], "ext")
     card = Box(d, "card", 1080, 480, 210, 120, "Cardputer", ["on the same Wi-Fi,", "found over mDNS", "", "chunks pulled, stitched", "and sent as one file"], "ext")
     onphone = Box(d, "onphone", 1080, 630, 210, 130, "On the phone (opt-in)", ["llama.cpp server, GPU:", "Qwen3-ASR, Qwen3.5 2B", "sherpa-onnx: speakers", "Live lines (11), phone", "notes and Ask (12)"])
+    kbd = Box(d, "kbd", 30, 630, 190, 110, "Turnwise keyboard", ["in any app: talk,", "tap ✓, the text goes in;", "phone or /api/dictate"])
     plat = Box(d, "plat", 270, 810, 730, 70, "Android platform", ["AudioRecord · MediaCodec · MediaMuxer · MediaStore (Recordings) · MediaPlayer"], "box")
 
     d.link("you", "screens", [you.at("r", 215), screens.at("l", 215)])
     d.link("you2", "widget", [you2.at("r", 548), widget.at("l", 548)])
+    d.link("kbd", "rec", [kbd.at("r", 700), rec.at("l", 700)], "mic")
     d.link("screens", "api", [screens.at("b", 760), api.at("t", 760)], "data", both=True)
     d.link("screens", "player", [screens.at("b", 450), player.at("t", 450)], "play", both=True)
     d.link("api", "server", [api.at("r", 385), server.at("l", 385)], "REST, audio", both=True)
@@ -253,7 +255,36 @@ def android():
     return d
 
 
+# ---------- 3. the two apps ----------
+def apps():
+    d = Diagram(1320, 1010, "Turnwise apps: what Android and iPhone share",
+                "Kotlin Multiplatform. The screens are written once in Compose Multiplatform; each app adds what only its platform can do.")
+    common = Box(d, "common", 330, 100, 660, 150, "shared/commonMain (Compose Multiplatform)", ["Notes, a note, Ask, Record, folders, waker, onboarding", "dictation settings and clean-up rules, Frito and Ramona", "interfaces each app fills in: Backend, Prefs, Capture, Playback"], "panel")
+    Box(d, "and", 30, 320, 600, 360, "Android app: android/app", [], "panel", container=True)
+    Box(d, "ios", 690, 320, 600, 360, "iPhone app: ios/ and shared/iosMain", [], "panel", container=True)
+    a1 = Box(d, "a1", 50, 370, 270, 110, "Always-on recorder", ["foreground service, AudioRecord", "30 s AAC chunks, widget,", "notification"])
+    a2 = Box(d, "a2", 340, 370, 270, 110, "Keyboard (input method)", ["uses the microphone itself;", "shares Listen's when it runs"])
+    a3 = Box(d, "a3", 50, 530, 270, 120, "Android only", ["on-device models (llama.cpp,", "sherpa-onnx), call capture,", "the Cardputer"])
+    a4 = Box(d, "a4", 340, 530, 270, 120, "Api, Settings, share", ["HttpURLConnection,", "SharedPreferences,", "FileProvider share sheet"])
+    i1 = Box(d, "i1", 710, 370, 270, 110, "Listener", ["AVAudioEngine, the same", "chunk layout as Android;", "widget, Control Center"])
+    i2 = Box(d, "i2", 1000, 370, 270, 110, "Keyboard extension", ["no microphone allowed, so", "the app listens for it"])
+    i3 = Box(d, "i3", 710, 530, 270, 120, "Dictation in the app", ["Apple's recogniser and", "on-device model, or the", "server, falling back"])
+    i4 = Box(d, "i4", 1000, 530, 270, 120, "Server, Prefs, share", ["Ktor client,", "UserDefaults,", "share sheet"])
+    own = Box(d, "own", 430, 740, 460, 96, "Your Turnwise server", ["on your GPU machine, over Tailscale", "the full pipeline and models"], "ext")
+    demo = Box(d, "demo", 430, 870, 460, 96, "Demo server (demo/)", ["Cloudflare Workers: made-up notes,", "Whisper and a small Llama, 7 days"], "cloud")
+
+    d.link("common", "and", [common.at("b", 480), (480, 320)], "Android ends")
+    d.link("common", "ios", [common.at("b", 840), (840, 320)], "iOS ends")
+    d.link("i2", "i3", [i2.at("b", 1100), (1100, 510), (845, 510), i3.at("t", 845)], "hand-off", label_at=1)
+    d.link("a4", "own", [a4.at("b", 475), own.at("t", 475)], "REST, audio", both=True, label_left=True)
+    d.link("i4", "own", [i4.at("b", 1080), (1080, 700), (850, 700), own.at("t", 850)], "REST, audio", both=True, label_at=1)
+    d.link("and", "demo", [(100, 680), (100, 918), demo.at("l", 918)], "store builds", dashed=True, both=True, label_at=1)
+    d.link("ios", "demo", [(1220, 680), (1220, 918), demo.at("r", 918)], "store builds", dashed=True, both=True, label_at=1)
+    legend(d, 36, 995)
+    return d
+
+
 if __name__ == "__main__":
-    for name, d in [("architecture.svg", system()), ("android-architecture.svg", android())]:
+    for name, d in [("architecture.svg", system()), ("android-architecture.svg", android()), ("apps-architecture.svg", apps())]:
         (OUT / name).write_text(d.svg())
         print("wrote", OUT / name)

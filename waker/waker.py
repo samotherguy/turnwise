@@ -79,8 +79,8 @@ button.off{background:#e74c3c;color:#fff}
 button:disabled{background:#333;color:#777}
 #msg{color:#999;font-size:13px;text-align:center;min-height:1.2em}
 </style></head><body><h1>Waker</h1>
-<div class="card" id="server"><div><div class="name">com</div><div class="st"><span class="dot"></span><span class="t">checking</span></div></div><div><button onclick="wake('server')">Wake</button><button class="off" onclick="off('server')">Off</button></div></div>
-<div class="card" id="llm"><div><div class="name">com-2</div><div class="st"><span class="dot"></span><span class="t">checking</span></div></div><div><button onclick="wake('llm')">Wake</button><button class="off" onclick="off('llm')">Off</button></div></div>
+<div class="card" id="server"><div><div class="name">GPU box</div><div class="st"><span class="dot"></span><span class="t">checking</span></div></div><div><button onclick="wake('server')">Wake</button><button class="off" onclick="off('server')">Off</button></div></div>
+<div class="card" id="llm"><div><div class="name">LLM box</div><div class="st"><span class="dot"></span><span class="t">checking</span></div></div><div><button onclick="wake('llm')">Wake</button><button class="off" onclick="off('llm')">Off</button></div></div>
 <div id="msg"></div>
 <script>
 async function poll(){try{const s=await (await fetch('/status',{cache:'no-store'})).json();
@@ -88,7 +88,7 @@ for(const k of ['server','llm']){const c=document.getElementById(k);c.className=
 c.querySelector('.t').textContent=s[k]?'online':'offline';c.querySelector('button').disabled=!!s[k];c.querySelector('button.off').disabled=!s[k];}}catch(e){}}
 async function wake(k){const m=document.getElementById('msg');m.textContent='sending magic packet...';
 await fetch(k==='server'?'/wake':'/wake/llm',{method:'POST'});m.textContent='sent, booting takes ~30-60 s';setTimeout(()=>m.textContent='',60000);}
-async function off(k){const m=document.getElementById('msg');if(!confirm('Shut down '+(k==='server'?'com':'com-2')+'?'))return;
+async function off(k){const m=document.getElementById('msg');if(!confirm('Shut down '+(k==='server'?'the GPU box':'the LLM box')+'?'))return;
 m.textContent='sending shutdown...';const r=await (await fetch(k==='server'?'/off':'/off/llm',{method:'POST'})).json();
 m.textContent=r.ok?'shutting down':'failed: '+(r.error||r.output);setTimeout(()=>m.textContent='',15000);}
 poll();setInterval(poll,5000);

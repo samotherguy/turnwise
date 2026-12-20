@@ -3,7 +3,7 @@ package com.rollingrecorder
 import android.content.Context
 
 /** User settings, persisted so they survive process death and reboots. */
-class Settings(context: Context) {
+class Settings(context: Context) : Prefs, DictationPrefs {
     private val prefs = context.applicationContext
         .getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val notes = context.applicationContext
@@ -27,20 +27,49 @@ class Settings(context: Context) {
         }
 
     /** Base address of the Turnwise server, e.g. https://host.tailnet.ts.net:8446 */
-    var turnwiseUrl: String
+    override var turnwiseUrl: String
         get() = prefs.getString("turnwise_url", DEFAULT_TURNWISE_URL) ?: DEFAULT_TURNWISE_URL
         set(value) {
             prefs.edit().putString("turnwise_url", value).apply()
         }
 
     /** The waker phone's HTTPS address, e.g. https://waker.tailnet.ts.net:8491 */
-    var wakerUrl: String
+    override var wakerUrl: String
         get() = prefs.getString("waker_url", DEFAULT_WAKER_URL) ?: DEFAULT_WAKER_URL
         set(value) {
             prefs.edit().putString("waker_url", value).apply()
         }
 
+    override var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false)
+        set(value) { prefs.edit().putBoolean("onboarded", value).apply() }
+
     /** Where Listen records: "phone" (this device's mic) or "cardputer" (the Cardputer on the network). */
+    // The dictation keyboard (DictationIme), same keys as the iPhone's.
+    override var engine: String
+        get() = prefs.getString("dictation_engine", "device") ?: "device"
+        set(value) { prefs.edit().putString("dictation_engine", value).apply() }
+    override var language: String
+        get() = prefs.getString("dictation_language", "en-IN") ?: "en-IN"
+        set(value) { prefs.edit().putString("dictation_language", value).apply() }
+    override var style: String
+        get() = prefs.getString("dictation_style", "auto") ?: "auto"   // "Match the app", like Wispr Flow
+        set(value) { prefs.edit().putString("dictation_style", value).apply() }
+    override var historyText: String
+        get() = prefs.getString("dictation_history", "") ?: ""
+        set(value) { prefs.edit().putString("dictation_history", value).apply() }
+
+    override var snippetsText: String
+        get() = prefs.getString("dictation_snippets", "") ?: ""
+        set(value) { prefs.edit().putString("dictation_snippets", value).apply() }
+
+    override var wordsText: String
+        get() = prefs.getString("dictation_words", "") ?: ""
+        set(value) { prefs.edit().putString("dictation_words", value).apply() }
+    /** Not used on Android: a keyboard here may use the microphone itself, so there are no sessions. */
+    override var sessionMinutes: Int = 0
+    override val smartOnPhone: Boolean get() = false
+
     /** "box" (today's path) or "phone" (everything on the device, nothing leaves it). */
     var transcribeOn: String
         get() = prefs.getString("transcribe_on", "box") ?: "box"
@@ -86,7 +115,7 @@ class Settings(context: Context) {
         }
 
     /** Notes list grouping: "date" or "folder". */
-    var notesView: String
+    override var notesView: String
         get() = prefs.getString("notes_view", "date") ?: "date"
         set(value) {
             prefs.edit().putString("notes_view", value).apply()

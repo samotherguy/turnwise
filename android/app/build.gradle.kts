@@ -33,7 +33,13 @@ android {
     flavorDimensions += "account"
     productFlavors {
         create("full") { dimension = "account"; buildConfigField("boolean", "CALL_CAPTURE", "true") }
-        create("play") { dimension = "account"; buildConfigField("boolean", "CALL_CAPTURE", "false") }
+        // The store build: none of your addresses go in; it opens on the public demo server (demo/ in this repo).
+        create("play") {
+            dimension = "account"
+            buildConfigField("boolean", "CALL_CAPTURE", "false")
+            buildConfigField("String", "TURNWISE_URL", "\"https://turnwise-demo.tutp.workers.dev\"")
+            buildConfigField("String", "WAKER_URL", "\"\"")
+        }
         create("demo") {
             dimension = "account"
             buildConfigField("boolean", "CALL_CAPTURE", "false")
@@ -54,16 +60,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         buildConfig = true
         compose = true
     }
 }
 
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
 dependencies {
+    implementation(project(":shared"))
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")

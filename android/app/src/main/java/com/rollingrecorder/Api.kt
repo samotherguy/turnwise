@@ -8,97 +8,18 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.time.LocalDateTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
-// ---------- models (shapes as served by audio-notes/server.py) ----------
+// Models and their JSON parsing are in the shared module (ApiModels.kt). The bridges below keep org.json callers
+// (LocalNotes, tests) working unchanged.
 
-data class NoteStatus(val state: String, val detail: String, val started: Double?) {
-    val busy get() = state !in setOf("done", "error", "recording")
-}
-
-data class NoteSummary(
-    val id: String, val title: String, val created: String, val folder: String, val duration: Double?,
-    val status: NoteStatus, val speakers: List<String>, val summary: String, val snippet: String?,
-)
-
-data class Segment(val start: Double, val end: Double, val speaker: String, val text: String, val hinglish: String?, val english: String?)
-data class ActionItem(val owner: String?, val item: String)
-
-data class Note(
-    val id: String, val title: String, val created: String, val folder: String, val duration: Double?,
-    val status: NoteStatus, val warning: String?, val backend: String?, val summary: String,
-    /** Diarization key → given name (null until someone names the voice). */
-    val speakers: Map<String, String?>,
-    val segments: List<Segment>, val actionItems: List<ActionItem>,
-) {
-    fun speakerName(key: String) = speakers[key] ?: spkLabel(key)
-}
-
-data class ChatSummary(val id: String, val title: String, val note: String?, val model: String, val updated: Double, val count: Int)
-data class Source(
-    val note: String, val title: String, val created: String, val turn: Int, val start: Double,
-    val speaker: String, val hinglish: String, val english: String,
-)
-data class Message(
-    val role: String, val text: String, val pending: Boolean, val detail: String, val error: String?,
-    val model: String, val ts: Double, val sources: List<Source>,
-)
-data class Chat(val id: String, val title: String, val note: String?, val model: String, val messages: List<Message>) {
-    val answering get() = messages.lastOrNull()?.pending == true
-}
-data class Me(val login: String, val name: String, val owner: Boolean)
-
-fun spkLabel(k: String) = if (k.startsWith("SPEAKER_")) "Speaker ${(k.substringAfterLast('_').toIntOrNull() ?: 0) + 1}" else k
-
-/** Note "created" is naive local ISO time (the server's clock), not UTC. */
-fun parseCreated(iso: String): LocalDateTime? = runCatching { LocalDateTime.parse(iso) }.getOrNull()
-
-/** Pure JSON → model functions, kept apart from the network so they can be unit-tested. */
-object Parse {
-    private fun JSONObject.str(k: String) = if (isNull(k)) "" else optString(k, "")
-    private fun JSONObject.strOrNull(k: String) = if (!has(k) || isNull(k)) null else optString(k)
-    private fun JSONObject.dbl(k: String) = if (!has(k) || isNull(k)) null else optDouble(k)
-    private fun <T> JSONArray?.map(f: (JSONObject) -> T) = if (this == null) emptyList() else List(length()) { f(getJSONObject(it)) }
-    private fun JSONArray?.strings() = if (this == null) emptyList() else List(length()) { optString(it) }
-
-    fun status(o: JSONObject?) = NoteStatus(o?.str("state")?.ifEmpty { "queued" } ?: "queued", o?.str("detail") ?: "", o?.dbl("started"))
-
-    fun summary(o: JSONObject) = NoteSummary(
-        o.str("id"), o.str("title"), o.str("created"), o.str("folder"), o.dbl("duration"),
-        status(o.optJSONObject("status")), o.optJSONArray("speakers").strings(), o.str("summary"), o.strOrNull("snippet"),
-    )
-
-    fun note(o: JSONObject): Note {
-        // /api/notes/{id} merges the transcript over the summary: speakers is a dict once transcribed, a list before.
-        val spk = o.optJSONObject("speakers")
-        val speakers = spk?.keys()?.asSequence()?.associateWith { k -> if (spk.isNull(k)) null else spk.optString(k).ifBlank { null } } ?: emptyMap()
-        return Note(
-            o.str("id"), o.str("title"), o.str("created"), o.str("folder"), o.dbl("duration"),
-            status(o.optJSONObject("status")), o.strOrNull("warning"), o.strOrNull("backend"), o.str("summary"), speakers,
-            o.optJSONArray("segments").map { s ->
-                Segment(s.optDouble("start"), s.optDouble("end"), s.str("speaker"), s.str("text"), s.strOrNull("hinglish"), s.strOrNull("english"))
-            },
-            o.optJSONArray("action_items").map { ActionItem(it.strOrNull("owner")?.ifBlank { null }, it.str("item")) },
-        )
-    }
-
-    fun chatSummary(o: JSONObject) = ChatSummary(o.str("id"), o.str("title"), o.strOrNull("note"), o.str("model").ifEmpty { "local" }, o.optDouble("updated"), o.optInt("count"))
-
-    fun chat(o: JSONObject) = Chat(
-        o.str("id"), o.str("title"), o.strOrNull("note"), o.str("model").ifEmpty { "local" },
-        o.optJSONArray("messages").map { m ->
-            Message(
-                m.str("role"), m.str("text"), m.optBoolean("pending"), m.str("detail"), m.strOrNull("error"),
-                m.str("model").ifEmpty { "local" }, m.optDouble("ts"),
-                m.optJSONArray("sources").map { s ->
-                    Source(s.str("note"), s.str("title"), s.str("created"), s.optInt("turn"), s.optDouble("start"), s.str("speaker"), s.str("hinglish"), s.str("english"))
-                },
-            )
-        },
-    )
-}
-
-class ApiError(val code: Int, message: String) : IOException(message)
+private fun JSONObject.kx() = Json.parseToJsonElement(toString()).jsonObject
+fun Parse.summary(o: JSONObject) = summary(o.kx())
+fun Parse.note(o: JSONObject) = note(o.kx())
+fun Parse.chatSummary(o: JSONObject) = chatSummary(o.kx())
+fun Parse.chat(o: JSONObject) = chat(o.kx())
 
 /** The Turnwise server, reached over Tailscale. No auth: Tailscale Serve stamps the login. */
 object Api {
@@ -204,4 +125,30 @@ object Api {
     }
     suspend fun clearChat(sid: String) { if (LocalNotes.isLocalChat(sid)) withContext(Dispatchers.IO) { LocalNotes.chat(context, sid)?.let { LocalNotes.saveChat(context, it.put("messages", JSONArray())) } } else call("POST", "/chats/$sid/clear", JSONObject()) }
     suspend fun deleteChat(sid: String) { if (LocalNotes.isLocalChat(sid)) withContext(Dispatchers.IO) { LocalNotes.deleteChat(context, sid) } else call("DELETE", "/chats/$sid") }
+}
+
+/** The shared screens' view of [Api]: notes and chats on the box and, for phone- ids, on this phone. */
+object AndroidBackend : Backend {
+    private fun JsonObject.org() = JSONObject(toString())
+    private fun JSONObject.kxo() = Json.parseToJsonElement(toString()).jsonObject
+    override fun audioUrl(id: String) = Api.audioUrl(id)
+    override suspend fun notes() = Api.notes()
+    override suspend fun search(q: String) = Api.search(q)
+    override suspend fun note(id: String) = Api.note(id)
+    override suspend fun patchNote(id: String, body: JsonObject) = Api.patchNote(id, body.org())
+    override suspend fun markdown(id: String) = Api.markdown(id)
+    override suspend fun retranscribe(id: String) = Api.retranscribe(id)
+    override suspend fun deleteNote(id: String) = Api.deleteNote(id)
+    override suspend fun folders() = Api.folders()
+    override suspend fun me() = Api.me()
+    override suspend fun settings() = Api.settings().kxo()
+    override suspend fun putSettings(body: JsonObject) = Api.putSettings(body.org()).kxo()
+    override suspend fun speakers() = Api.speakers()
+    override suspend fun forgetSpeaker(name: String) = Api.forgetSpeaker(name)
+    override suspend fun chats(note: String?) = Api.chats(note)
+    override suspend fun newChat(note: String?, model: String?) = Api.newChat(note, model)
+    override suspend fun chat(sid: String) = Api.chat(sid)
+    override suspend fun ask(sid: String, text: String, model: String) = Api.ask(sid, text, model)
+    override suspend fun clearChat(sid: String) = Api.clearChat(sid)
+    override suspend fun deleteChat(sid: String) = Api.deleteChat(sid)
 }

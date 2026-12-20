@@ -2,7 +2,7 @@
 
 Built 2026-10-31. The spare OnePlus 3 (A3003, Snapdragon 820, 6 GB RAM, 64 GB UFS) runs postmarketOS v25.12
 (the project was renamed Nura in September 2026; same thing) as a headless appliance on the home Wi-Fi and the
-tailnet. It wakes the GPU box ("com") and the LLM box ("com-2") over Wake-on-LAN, can shut com down, and can
+tailnet. It wakes the GPU box and the LLM box over Wake-on-LAN, can shut the GPU box down, and can
 proxy Turnwise so a browser never notices the box was off. The Turnwise Android app talks to it directly.
 
 This file is the full build log with every dead end, so the next install takes an hour, not a day.
@@ -15,7 +15,7 @@ This file is the full build log with every dead end, so the next install takes a
 | wake-on-demand proxy | same process, `127.0.0.1:8447` | forwards everything to `UPSTREAM` (the box's Turnwise HTTPS URL), wakes the box first and holds the request until `/api/me` answers (`WAKE_WAIT` 150 s) |
 | Tailscale Serve | `https://waker.<tailnet>.ts.net:8446` → proxy, `:8491` → waker page/API | persisted in tailscaled state (`tailscale serve --bg --https=PORT http://127.0.0.1:PORT`) |
 | firewall | `/etc/nftables.d/50-waker.nft` | accepts 41641/udp, anything from `tailscale0`, 8490/tcp, 22/tcp |
-| root | `/etc/doas.d/abhyuday.conf`: `permit nopass abhyuday` | `sudo` is a doas shim; passwordless since the reset below |
+| root | `/etc/doas.d/<user>.conf`: `permit nopass <user>` | `sudo` is a doas shim; passwordless since the reset below |
 | poweroff key | `/root/.ssh/waker_key` | on the box its public key is pinned to `/usr/local/bin/waker-poweroff` (see `box_poweroff_setup.sh`) |
 | hosts | `/etc/hosts`: `<box-tailscale-ip> <box>.<tailnet>.ts.net` | MagicDNS does not resolve on the phone; Tailscale Serve needs the right SNI, so an IP would get a TLS alert |
 
@@ -53,7 +53,7 @@ is not usable for ML work: no CUDA, no usable OpenCL/Vulkan compute, Hexagon DSP
    python3 -m venv ~/.local/opt/pmb-venv && ~/.local/opt/pmb-venv/bin/pip install git+https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git
    ```
    (This was done from a scratch dir that a reboot wiped; put it somewhere durable this time.)
-2. `pmbootstrap init`: device `oneplus-oneplus3`, UI `console`, user `abhyuday`, hostname `waker`, extra packages
+2. `pmbootstrap init`: device `oneplus-oneplus3`, UI `console`, user `<user>`, hostname `waker`, extra packages
    `tailscale,python3`, SSH key from the box. The prompt order changes between versions; it is simpler to edit
    `~/.config/pmbootstrap_v3.cfg` directly (configparser format).
 3. The pmaports checkout lives in `~/.local/var/pmbootstrap/cache_git/pmaports`. Check out the release branch:
@@ -124,15 +124,15 @@ Boot partition layout (64 MiB): `[0, 512 KiB)` lk2nd, `[512 KiB, …)` the OS `b
   Check with `cat /proc/cmdline` after a reboot. `wlan0` appears about 2 minutes after boot; join with
   `nmcli dev wifi connect <your-ssid> password …`. Tailscale needs Wi-Fi, so it also takes ~3 minutes after boot.
 - **Root.** `sudo` is a doas shim that needs a tty: `ssh -tt phone 'sudo -i'` and pipe the password. Now moot:
-  `/etc/doas.d/abhyuday.conf` has `permit nopass abhyuday`.
+  `/etc/doas.d/<user>.conf` has `permit nopass <user>`.
 - **OpenRC, not systemd** on v25.12. The Tailscale service is called `tailscale`. `rc-update add waker default`.
 - **Firewall.** nftables is on by default and drops everything new; `50-waker.nft` is included from `nftables.nft`.
 - **Tailscale.** `tailscale up --hostname waker`, approve in the admin console. If devices cannot reach each
-  other even though `tailscale ping` works, check the ACL: after the GitHub handle rename the policy still said
-  `Abhyuday98@github` while every device is owned by `samotherguy@github`, so the broad grant matched nothing
+  other even though `tailscale ping` works, check the ACL: after a GitHub handle rename the policy still named
+  the old `<old-handle>@github` while every device was owned by `<new-handle>@github`, so the broad grant matched nothing
   and the waker's inbound packet filter was empty. The same rename made Turnwise's `OWNER_LOGIN` stale
   (`~/.config/audio-notes/env`), silently treating every device as a guest with its own notes folder.
-- **Phone-side setup** is `install_on_phone.sh` (copy `waker.py` to `/home/abhyuday/` first, and put `waker.env`, made from `waker.env.example`, beside the script). It installs the
+- **Phone-side setup** is `install_on_phone.sh` (copy `waker.py` to the user's home folder first; the scripts use `/home/abhyuday/`, so change that to your user, and put `waker.env`, made from `waker.env.example`, beside the script). It installs the
   service, the hosts entry, the proxy config and the `tailscale serve` rule.
 - **Box-side setup** is `box_poweroff_setup.sh`: a forced-command script that only accepts `ping` or `poweroff`,
   a `NOPASSWD` sudoers drop-in for `systemctl poweroff`, and the phone's key pinned to that script. Test with
@@ -146,7 +146,7 @@ The install password lived only in a scratch file that a reboot wiped. Recovery 
 2. `fastboot flash boot ~/waker-phone/combined-debug.img` (lk2nd + boot.img with `pmos.debug-shell` appended to
    the cmdline), `fastboot reboot`. Telnet opens on `172.16.42.1:23` within ~20 s.
 3. In the debug shell: `kpartx -afs /dev/sda15`, `mount /dev/mapper/sda15p2 /mnt`, `mount /dev/mapper/sda15p1 /mnt/boot`,
-   `echo 'abhyuday:NEW' | chroot /mnt /usr/sbin/chpasswd`, write `/mnt/etc/doas.d/abhyuday.conf`, then put the
+   `echo '<user>:NEW' | chroot /mnt /usr/sbin/chpasswd`, write `/mnt/etc/doas.d/<user>.conf`, then put the
    normal image back **before** continuing: `dd if=/mnt/boot/boot.img of=/dev/sde18 bs=524288 seek=1 conv=notrunc,fsync`
    (`sde18` is `boot`; check with `blkid`). `umount`, `kpartx -d /dev/sda15`, `pmos_continue_boot`.
    That boot still shows the debug flag in `/proc/cmdline`; the next one is clean.
@@ -154,7 +154,7 @@ The install password lived only in a scratch file that a reboot wiped. Recovery 
 ## The screen: a console UI, not a compositor
 
 The phone has a small UI so it is not a black slab: press the power button and the panel shows a one-key menu
-with com and com-2 (status, wake, shut down), the battery and both addresses, a shell (`t`), and an on-screen
+with the GPU box and the LLM box (status, wake, shut down), the battery and both addresses, a shell (`t`), and an on-screen
 keyboard across the bottom third. The screen goes dark again after 90 s. Everything is in `console/`:
 
 - `screen.py` (root, OpenRC service `waker-screen`): power key toggles the backlight (never the panel), idle
@@ -171,17 +171,16 @@ The framebuffer console was on screen during boot and has never hung, so the UI 
 compositor is ever started again, have `ssh` ready over USB (`172.16.42.1`) to `rc-update del tinydm default`
 on the way back up, or the phone will hang at every boot.
 
-## Turnwise Android app
+## The Turnwise apps
 
-`Waker.kt` in the app repo (`~/personal_projects/repos/turnwise-listener`). Settings → Power panel shows com and
-com-2 with Wake/Off; `wakerUrl` defaults to `https://waker.<tailnet>.ts.net:8491`. Rules: Listen is the home
-tab and works offline; entering Notes or Ask, opening a note, or sending a recording wakes the box if it does
-not answer; nothing else ever wakes it, screens just show an "off" banner with a Wake button. The Turnwise
-address stays the box's own URL. Build: `JAVA_HOME=~/.local/opt/jdk17 ANDROID_HOME=~/Android/Sdk ~/.local/opt/gradle-8.9/bin/gradle assembleFullDebug` (`assembleDemoDebug` for the demo flavour);
-deliver by copying the APK to `audio-notes/static/Turnwise.apk` (served at the Turnwise URL) or `tailscale file cp`.
+`Waker.kt` in the shared module (`android/shared`), used by both the Android and the iPhone app. Settings → Power
+shows the GPU box and the LLM box with Wake and Off; the waker address is set there, and on Android defaults to
+`waker.url` in `local.properties` (`https://waker.<tailnet>.ts.net:8491`). Rules: entering Notes or Ask, opening
+a note, or sending a recording wakes the box if it does not answer; nothing else ever wakes it, and screens just
+show an "off" banner with a Wake button. Listen works offline. The Turnwise address stays the box's own URL.
 
 ## Still open
 
-- com-2 Off: run `box_poweroff_setup.sh` on the LLM box and set `LLM_SSH=user@<llm-tailscale-ip>` in `/etc/waker.conf`.
+- LLM box Off: run `box_poweroff_setup.sh` on the LLM box and set `LLM_SSH=user@<llm-tailscale-ip>` in `/etc/waker.conf`.
 - The proxy buffers request bodies in RAM and ignores chunked trailers; fine for this use.
 - The Sxmo packages are still installed (inert, `tinydm` is out of the runlevel); `apk del postmarketos-ui-sxmo-de-sway` frees ~400 MB.

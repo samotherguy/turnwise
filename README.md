@@ -2,7 +2,7 @@
 
 Turn by turn: who spoke, what they said, in the words they used.
 
-Self-hosted meeting transcription for conversations that switch between Hindi and English mid-sentence. Record on your phone or drop in a file, and your own GPU turns it into a transcript that says who said what, in the words they actually used: Hinglish written in Latin script, an English line under each turn, speakers named once and recognised in every later recording, plus a title, summary and action items. Nothing leaves your machines, unless you choose to have Claude answer a chat question.
+Self-hosted meeting transcription for conversations that switch between Hindi and English mid-sentence. Record on your phone or drop in a file, and your own GPU turns it into a transcript that says who said what, in the words they actually used: Hinglish written in Latin script, an English line under each turn, speakers named once and recognised in every later recording, plus a title, summary and action items. Nothing leaves your machines, unless you choose to have Claude answer a chat question. (The store builds of the apps open on a public [demo server](demo) until you point them at your own.)
 
 I built it after noticing what transcription tools do with conversations that switch between Hindi and English: they either force the whole thing into English, write it in Devanagari, or send the audio to someone else's cloud. What I wanted was narrower than "AI meeting notes": capture who said what, verbatim, in the script people actually type in, and be able to ask questions about it later from Claude Code.
 
@@ -26,6 +26,10 @@ A turn in the transcript looks like this:
 ## What it does
 
 - **A native Android app that is always listening.** It keeps the last hours of audio in a rolling buffer on the phone, so you can send a conversation after it happened: pick the moment on a loudness wave, play it, send it. The whole of Turnwise is native in the app too: notes, transcripts that follow along as they play, the chat, settings, a home-screen widget, and "send the last 15 minutes" in the notification. See [The Android app](#the-android-app).
+- **An iPhone app** with the same screens, written once in Compose Multiplatform and shared with Android, plus Listen with a Home Screen widget and a Control Center toggle. See [The iPhone app](#the-iphone-app).
+- **A keyboard for talking instead of typing**, on both phones: say it, tap ✓, and tidy text goes into whatever app you are in, Hinglish included. It runs on the phone, or on the server for the better clean-up. See [The Turnwise keyboard](#the-turnwise-keyboard).
+- **Try it without a server.** The store builds open on a small demo on Cloudflare Workers with made-up meetings and a weaker AI, so people can see the app before setting up their own. See [`demo/`](demo).
+- **Copy and share.** Copy a whole transcript or only the turns you pick, share a note as a Markdown file to any app, and copy an answer from the chat with its sources.
 - **A pocket recorder for the days the phone stays away.** An M5Stack Cardputer (an ESP32 handheld with a microphone and a card slot) listens all day into a ten-hour rolling buffer and shows up as a second source on the app's Listen tab: pick the last 15 minutes to 2 hours and it is pulled over Wi-Fi and sent like any recording. It also carries a few small apps of its own. See [`cardputer/`](cardputer).
 - **The GPU box can stay off.** An old phone running postmarketOS sits on the tailnet as a "waker": it wakes the machine over Wake-on-LAN when the app, a browser or the Cardputer needs it, and shuts it down again. The app only wakes it for the screens that need it. See [`waker/`](waker).
 - **Record or upload.** A phone-installable web app (PWA) on your Tailscale network: tap to record, share a file from any app, or upload several large files at once with progress. The note's date comes from the file, not the upload.
@@ -43,9 +47,9 @@ A turn in the transcript looks like this:
 
 ## Architecture
 
-<img src="docs/architecture.svg" alt="System architecture: the Cardputer pocket recorder feeds the Android app over Wi-Fi; the Android app and the web app reach Tailscale Serve over HTTPS; it adds the visitor's login and proxies to a FastAPI service on the Turnwise machine. The API queues jobs for one GPU worker, which writes notes to disk and calls an Ollama LLM, optionally on a second machine woken over Wake-on-LAN. A waker phone on the tailnet wakes and shuts down the machines. A chat engine reads the notes and answers with the local model or, for the owner, with Claude Code. Claude Code's skill and the CLI call the API locally.">
+<img src="docs/architecture.svg" alt="System architecture: the Cardputer pocket recorder feeds the phone app over Wi-Fi; the Android or iPhone app, with its dictation keyboard, and the web app reach Tailscale Serve over HTTPS; it adds the visitor's login and proxies to a FastAPI service on the Turnwise machine. The API queues jobs for one GPU worker, which writes notes to disk and calls an Ollama LLM, optionally on a second machine woken over Wake-on-LAN. A waker phone on the tailnet wakes and shuts down the machines. A chat engine reads the notes and answers with the local model or, for the owner, with Claude Code. Claude Code's skill and the CLI call the API locally. The API also takes keyboard dictation at /api/dictate.">
 
-1. **Phone.** The Android app keeps a rolling buffer and sends a stretch you pick, a file you share to it, or the last minutes from the Cardputer. The web app records or uploads in the browser. With "On this phone" switched on, the app skips the rest of this list and makes the note on the device (item 12 under the app).
+1. **Phone.** The Android or iPhone app keeps a rolling buffer and sends a stretch you pick, a file you share to it, or the last minutes from the Cardputer. The web app records or uploads in the browser. With "On this phone" switched on, the app skips the rest of this list and makes the note on the device (item 12 under the app).
 2. **Tailscale Serve** terminates HTTPS on :8446 and stamps every request with the visitor's tailnet login, overwriting anything a client sent.
 3. **FastAPI** turns that login into a notes root (yours, or a guest's own), stores the upload and queues a job. It also serves the web app and the REST API both apps use.
 4. **One GPU worker** runs one job at a time: ffmpeg, DeepFilterNet on the CPU, pyannote and Qwen3-ASR with MMS alignment on the GPU, then matching against known voices.
@@ -155,9 +159,9 @@ Deleting a known voice also untags that name in every note, so the labels can be
 
 ## The Android app
 
-[`android/`](android) is a native Kotlin and Jetpack Compose app on AndroidX; the only other libraries are sherpa-onnx and a bundled llama.cpp server, both for the on-device mode. It does three things: it listens all the time, so nothing has to be planned; it is a full Turnwise client; and, if you ask it to, it makes the note itself without the box.
+[`android/`](android) is a native Kotlin and Compose app on AndroidX. Its screens are Compose Multiplatform in [`android/shared`](android/shared), the same code the iPhone app runs; the only other libraries are sherpa-onnx and a bundled llama.cpp server, both for the on-device mode. It does three things: it listens all the time, so nothing has to be planned; it is a full Turnwise client; and, if you ask it to, it makes the note itself without the box.
 
-<img src="docs/android-architecture.svg" alt="Android app architecture: five Compose screens on a shell with the mini player and the two cats; a shared PreviewPlayer and an Api client that talks to the Turnwise server over Tailscale; and an always-on recorder in which a widget and notification drive a foreground RecorderService, a RecordingEngine reading the microphone, a ChunkWriter encoding 30-second AAC chunks, a ChunkStore keeping the last hours, and a ClipExporter that saves clips to Recordings. An opt-in on-the-phone block holds the llama.cpp server with Qwen3-ASR and Qwen3.5 2B and sherpa-onnx for speakers; it gets live audio from the recorder and phone notes from the Api client.">
+<img src="docs/android-architecture.svg" alt="Android app architecture: five Compose screens, mostly shared with the iPhone app, on a shell with the mini player and the two cats; a shared PreviewPlayer and an Api client that talks to the Turnwise server over Tailscale; and an always-on recorder in which a widget and notification drive a foreground RecorderService, a RecordingEngine reading the microphone, a ChunkWriter encoding 30-second AAC chunks, a ChunkStore keeping the last hours, and a ClipExporter that saves clips to Recordings. An opt-in on-the-phone block holds the llama.cpp server with Qwen3-ASR and Qwen3.5 2B and sherpa-onnx for speakers; it gets live audio from the recorder and phone notes from the Api client. The Turnwise keyboard uses the recorder's microphone while it runs.">
 
 1. **RecorderService** holds the microphone as a foreground service and comes back if Android kills it.
 2. **ChunkWriter** encodes 30-second AAC chunks at 48 kbps (about 21 MB an hour) and stores one loudness value per second, which draws the wave on the Listen tab.
@@ -182,15 +186,27 @@ cd android
 adb install -r app/build/outputs/apk/full/debug/app-full-debug.apk
 ```
 
-There are three flavours. `full` is the app with everything, including the call-capture experiment (an accessibility service, which Play's policy forbids for call recording and Play Protect refuses to sideload, so it goes on with `adb install`). `play` (`assemblePlayDebug`) is the same app without that service, the one a store build would start from. `demo` (`assembleDemoDebug`) installs beside it as "Turnwise Demo" with its own
+There are three flavours. `full` is the app with everything, including the call-capture experiment (an accessibility service, which Play's policy forbids for call recording and Play Protect refuses to sideload, so it goes on with `adb install`). `play` (`assemblePlayDebug`) is the store build: the same app without that service and with none of your addresses, opening on the public [demo server](demo) until you set your own. `demo` (`assembleDemoDebug`) installs beside it as "Turnwise Demo" with its own
 package name and talks to the server's demo account, so you can show the app to people without a single real meeting
 on screen. The demo account is a small proxy in front of the server that fixes the login to `demo@turnwise`
-(`demo-notes/proxy.py`, see the GIF notes in `docs/`), published on its own Tailscale Serve port; the demo flavour's
+(kept outside this repo), published on its own Tailscale Serve port; the demo flavour's
 address is `turnwise.demo.url` in `local.properties`, defaulting to the full address with port 8448.
 
 Put your addresses in `android/local.properties` before building (`turnwise.url=https://<box>.<tailnet>.ts.net:8446`, `waker.url=https://waker.<tailnet>.ts.net:8491`); they become the app's defaults and can still be changed in Settings. Then, in the app: Settings → Server → your Tailscale Serve address (the phone must be on the tailnet), Listen → Start, and allow unrestricted battery use when it asks. To have the widget, long-press the home screen and add "Turnwise". The waker address in Settings defaults to the waker phone's tailnet name; the Cardputer address is blank, meaning "find it on the network".
 
 **Its limits.** Android does not let a microphone service start itself from the background, so after an update or a reboot the app has to be opened once (the notification says so). Detecting that another app has taken the microphone relies on Android's own signal: some phones send exact digital silence in a quiet room, so silence alone is not treated as a takeover. The package is still `com.rollingrecorder`, from its first life as a recorder; renaming it would wipe the buffer and settings of an installed copy.
+
+## The iPhone app
+
+[`ios/`](ios) is the Xcode project around the shared screens: Notes, a note, Ask, Record, folders and the waker look and work as on Android. It adds Listen, a rolling buffer in the same chunk layout as the Android app, started and stopped from the app, a Home Screen widget or Control Center, and the Turnwise keyboard. iOS gives an app no way to start the microphone again after it is swiped away or the phone restarts, so opening the app does that. Call capture, the Cardputer and the on-device meeting models stay Android only. Build and signing are in [`ios/README.md`](ios/README.md).
+
+<img src="docs/apps-architecture.svg" alt="How the two apps share code: shared/commonMain holds the Compose Multiplatform screens, onboarding, dictation settings and the cats, and interfaces each app fills in. The Android app adds the always-on recorder, an input-method keyboard, the Android-only on-device models, call capture and the Cardputer, and its Api client, settings and share sheet. The iPhone app adds the listener with its widget and Control Center toggle, a keyboard extension that hands off to dictation in the app, and a Ktor client, settings and share sheet. Both talk REST to your Turnwise server; store builds talk to the demo server on Cloudflare Workers.">
+
+## The Turnwise keyboard
+
+A keyboard for both phones that turns speech into the text you would have typed: no "um"s, self-corrections applied, punctuation and lists in place, Hindi and English mixed freely. Tap the mic, talk, watch the words come in, tap ✓. On Android the keyboard uses the microphone itself. An iPhone keyboard may not, so the first time in a while it opens the Turnwise app, which keeps the microphone ready in the background for an hour (5 minutes, or until you end it, in Settings) while you carry on where you were.
+
+By default the phone does the work: Android's or Apple's recogniser, and on iPhones that have it Apple's on-device model for the clean-up. "Transcribe on: Turnwise AI" sends each burst to `POST /api/dictate` on your box instead, which is better at Hinglish, and falls back to the phone if the server is slow or away. Longer dictation is sent in pieces while you talk, so the wait at the end stays short. The route is described in [`docs/specs/dictation-endpoint.md`](docs/specs/dictation-endpoint.md) and implemented in [`dictate.py`](dictate.py).
 
 ## More than one person
 
@@ -235,13 +251,14 @@ Things I would do next, roughly in the order they would help:
 
 ## Licences
 
-Code is MIT, the Android app included. The models have their own terms: pyannote community-1 is CC-BY-4.0 and gated; Qwen3-ASR is Apache-2.0; DeepFilterNet is MIT/Apache-2.0; the MMS forced aligner weights are CC-BY-NC-4.0, which matters if you use this commercially. The Baloo 2 font bundled in `static/fonts/` is under the SIL Open Font License.
+Code is MIT, the Android and iPhone apps included. The models have their own terms: pyannote community-1 is CC-BY-4.0 and gated; Qwen3-ASR is Apache-2.0; DeepFilterNet is MIT/Apache-2.0; the MMS forced aligner weights are CC-BY-NC-4.0, which matters if you use this commercially. The Baloo 2 font bundled in `static/fonts/` is under the SIL Open Font License.
 
 ## Tests
 
 ```bash
 .venv/bin/python -I tests/test_chat.py   # index, retrieval, prompt budget, validation, sessions, race on clear/delete
 .venv/bin/python pipeline.py             # self-checks for chunking, alignment, context-echo stripping, LLM batch retries
+(cd android && ./gradlew :shared:testDebugUnitTest)   # dictation clean-up and pieces, formatting, shared by both apps
 (cd android && ./gradlew testFullDebugUnitTest)   # note parsing, loudness blocks, markdown, speaker colours against the web app; Hinglish transliteration; loop collapsing
 python3 docs/diagrams/build.py           # redraws the diagrams, checking every connector
 ```

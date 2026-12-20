@@ -31,6 +31,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
@@ -70,13 +74,13 @@ private class ChatsData(val sessions: List<ChatSummary>, val titles: Map<String,
 
 /** All chats ([note] = null, the Ask tab) or the chats about one recording. */
 @Composable
-fun ChatsScreen(note: String?, snackbar: SnackbarHostState, padding: PaddingValues, back: (() -> Unit)?, openChat: (String) -> Unit) {
+fun ChatsScreen(note: String?, api: Backend, snackbar: SnackbarHostState, padding: PaddingValues, back: (() -> Unit)?, openChat: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val polled = rememberPolled("chats:${note.orEmpty()}") {
-        val sessions = Api.chats(note)
+        val sessions = api.chats(note)
         @Suppress("UNCHECKED_CAST")
-        val notes = if (note == null) (PollCache["notes|"] as? List<NoteSummary>) ?: Api.notes() else emptyList()
-        ChatsData(sessions, notes.associate { it.id to it.title }, note?.let { Api.note(it).title })
+        val notes = if (note == null) (PollCache["notes|"] as? List<NoteSummary>) ?: api.notes() else emptyList()
+        ChatsData(sessions, notes.associate { it.id to it.title }, note?.let { api.note(it).title })
     }
     var creating by remember { mutableStateOf(false) }
     val data = polled.value
@@ -99,7 +103,7 @@ fun ChatsScreen(note: String?, snackbar: SnackbarHostState, padding: PaddingValu
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Green).clickable(enabled = !creating) {
                         creating = true
                         scope.launch {
-                            try { openChat(Api.newChat(note).id) } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) }
+                            try { openChat(api.newChat(note).id) } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) }
                             creating = false
                         }
                     }.padding(16.dp),
@@ -126,7 +130,7 @@ fun ChatsScreen(note: String?, snackbar: SnackbarHostState, padding: PaddingValu
                     Text(s.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(
-                            java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date((s.updated * 1000).toLong())),
+                            epochLabel(s.updated),
                             if (note == null && s.note != null) data?.titles?.get(s.note) ?: "a recording" else null,
                             if (s.model == "claude") "Claude" else "Local",
                         ).joinToString(" · "),
@@ -146,12 +150,13 @@ private sealed interface ChatRow {
 
 @Composable
 fun ChatScreen(
-    sid: String, player: PreviewPlayer, snackbar: SnackbarHostState, padding: PaddingValues,
+    sid: String, api: Backend, player: Playback, snackbar: SnackbarHostState, padding: PaddingValues,
     back: () -> Unit, openNote: (String, Double?) -> Unit, openChat: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val polled = rememberPolled("chat:$sid", every = { c -> if (c.answering) 2_000L else null }) { Api.chat(sid) }
-    val me = rememberPolled("me") { Api.me() }
+    val clipboard = LocalClipboardManager.current
+    val polled = rememberPolled("chat:$sid", every = { c -> if (c.answering) 2_000L else null }) { api.chat(sid) }
+    val me = rememberPolled("me") { api.me() }
     var model by rememberSaveable { mutableStateOf<String?>(null) }
     var input by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -176,7 +181,7 @@ fun ChatScreen(
         sending = true
         scope.launch {
             try {
-                polled.value = Api.ask(sid, text, chosen)
+                polled.value = api.ask(sid, text, chosen)
                 input = ""
                 polled.refresh()
             } catch (t: Throwable) { snackbar.showSnackbar("Could not ask: ${errorText(t)}") }
@@ -187,8 +192,8 @@ fun ChatScreen(
         scope.launch {
             try {
                 @Suppress("UNCHECKED_CAST")
-                val n = (PollCache["note:${s.note}"] as? Note) ?: Api.note(s.note).also { PollCache["note:${s.note}"] = it }
-                playNote(player, n, s.start)
+                val n = (PollCache["note:${s.note}"] as? Note) ?: api.note(s.note).also { PollCache["note:${s.note}"] = it }
+                player.playNote(n, api.audioUrl(n.id), s.start)
             } catch (t: Throwable) { snackbar.showSnackbar("Could not play: ${errorText(t)}") }
         }
     }
@@ -202,7 +207,7 @@ fun ChatScreen(
                     DropdownMenu(menu, { menu = false }, containerColor = Raised) {
                         DropdownMenuItem(text = { Text("New chat") }, onClick = {
                             menu = false
-                            scope.launch { try { openChat(Api.newChat(chat?.note, chosen).id) } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) } }
+                            scope.launch { try { openChat(api.newChat(chat?.note, chosen).id) } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) } }
                         })
                         DropdownMenuItem(text = { Text("Clear messages") }, onClick = { menu = false; dialog = "clear" })
                         DropdownMenuItem(text = { Text("Delete chat", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; dialog = "delete" })
@@ -229,7 +234,9 @@ fun ChatScreen(
             }
             items(rows, key = { it.key }) { r ->
                 when (r) {
-                    is ChatRow.Msg -> MessageView(chat!!.messages[r.mi]) { k ->
+                    is ChatRow.Msg -> MessageView(chat!!.messages[r.mi], onCopy = { text, what ->
+                        clipboard.setText(AnnotatedString(text)); scope.launch { snackbar.showSnackbar("$what copied") }
+                    }) { k ->
                         val i = rows.indexOfFirst { it is ChatRow.Src && it.mi == r.mi && it.k == k }
                         if (i >= 0) scope.launch {
                             listState.animateScrollToItem(i + header, -200)
@@ -267,25 +274,36 @@ fun ChatScreen(
     when (dialog) {
         "clear" -> ConfirmDialog("Clear this chat?", "The questions and answers will be removed.", "Clear", true, { dialog = null }) {
             dialog = null
-            scope.launch { try { Api.clearChat(sid); polled.refresh() } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) } }
+            scope.launch { try { api.clearChat(sid); polled.refresh() } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) } }
         }
         "delete" -> ConfirmDialog("Delete this chat?", "", "Delete", true, { dialog = null }) {
             dialog = null
-            scope.launch { try { Api.deleteChat(sid); back() } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) } }
+            scope.launch { try { api.deleteChat(sid); back() } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) } }
         }
     }
 }
 
+/** An answer as text for another app: the answer, then what its [1], [2] point to. */
+fun answerText(m: Message): String =
+    if (m.sources.isEmpty()) m.text.trim()
+    else m.text.trim() + "\n\nSources:\n" + m.sources.mapIndexed { i, s -> "[${i + 1}] ${s.title}, ${tsLabel(s.start)}" }.joinToString("\n")
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MessageView(m: Message, onCite: (Int) -> Unit) {
+private fun MessageView(m: Message, onCopy: (String, String) -> Unit, onCite: (Int) -> Unit) {
     when {
+        // Press and hold your question to copy it; answers have a Copy button, as in Claude.
         m.role == "user" -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Surface(shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp), color = Green, modifier = Modifier.widthIn(max = 300.dp)) {
+            Surface(
+                shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp), color = Green,
+                modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp))
+                    .combinedClickable(onClick = {}, onLongClick = { onCopy(m.text, "Question") }, onLongClickLabel = "Copy"),
+            ) {
                 Text(m.text, color = Color.Black, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             }
         }
         m.pending -> {
-            val now by produceState(System.currentTimeMillis() / 1000.0) { while (true) { value = System.currentTimeMillis() / 1000.0; delay(1_000) } }
+            val now by produceState(nowSec()) { while (true) { value = nowSec(); delay(1_000) } }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Duo(Mood.THINK, Modifier.width(112.dp))
                 Spacer(Modifier.width(12.dp))
@@ -295,10 +313,24 @@ private fun MessageView(m: Message, onCite: (Int) -> Unit) {
                 }
             }
         }
-        m.error != null -> Banner(m.error, error = true)
-        else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        m.error != null -> Banner(m.error!!, error = true)
+        else -> Column(
+            Modifier.combinedClickable(onClick = {}, onLongClick = { onCopy(answerText(m), "Answer") }, onLongClickLabel = "Copy"),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             MdText(m.text, onCite)
-            Text(modelLabel(m.model), style = MaterialTheme.typography.labelSmall, color = Mist)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(12.dp)).clickable { onCopy(answerText(m), "Answer") }.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, null, tint = Mist, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy", style = MaterialTheme.typography.labelSmall, color = Mist)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(modelLabel(m.model), style = MaterialTheme.typography.labelSmall, color = Mist)
+            }
         }
     }
 }

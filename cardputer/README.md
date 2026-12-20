@@ -31,7 +31,7 @@ key (top left, esc) always returns home. Every app shows its keys on its bottom 
 | --- | --- | --- |
 | 1 Recorder | elapsed time, chunks on the card, error counters | `m` keep the last 30 min, `r` start / stop |
 | 2 Aircon remote | Mitsubishi Electric remote over the IR LED on the top edge (MSY/MSZ series by default) | `p` power, `-` `=` temperature, `m` mode, `f` fan, `t` other Mitsubishi variants, Enter resend |
-| 3 GPU box | shows whether the Turnwise machine and the LLM box are on, through the [waker phone](../waker) on the LAN | `w` wake com, `l` wake com-2, `o` twice shut com down |
+| 3 GPU box | shows whether the Turnwise machine and the LLM box are on, through the [waker phone](../waker) on the LAN | `w` wake the GPU box, `l` wake the LLM box, `o` twice shut the GPU box down |
 | 4 Bookmark | type a label, Enter: stamped with the time into `/rec/marks.txt` and the chunk is kept | letters, Del, Enter |
 | 5 Clock | big clock, date, hours buffered, battery | |
 | 6 Network | which Wi-Fi, address, time | `w` Wi-Fi on / off |

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "RollingRecorder"
-include(":app")
+include(":app", ":shared")
