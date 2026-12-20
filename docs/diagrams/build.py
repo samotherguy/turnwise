@@ -176,11 +176,11 @@ def system():
     # the server
     srv = Box(d, "srv", 510, 100, 520, 800, "Turnwise machine (GPU)", ["One Python service, systemd user unit"], "panel", container=True)
     api = Box(d, "api", 640, 160, 300, 110, "FastAPI · :8470", ["REST API and the web app", "one notes root per tailnet login", "no login header = local = owner", "keyboard dictation: /api/dictate"])
-    work = Box(d, "work", 530, 330, 210, 330, "GPU worker", ["one job at a time", "", "1  ffmpeg: mono WAV", "2  DeepFilterNet (CPU)", "3  pyannote: who spoke", "4  Qwen3-ASR + MMS align", "5  match known voices", "6  LLM: Hinglish, English,", "    title, summary, actions"], title_size=14)
+    work = Box(d, "work", 530, 330, 210, 330, "GPU worker", ["one job at a time", "", "1  ffmpeg: mono WAV", "2  DeepFilterNet (CPU)", "3  pyannote: who spoke", "4  Qwen3-ASR, per turn", "5  match known voices", "6  LLM, Hindi turns only:", "    Hinglish and English,", "    title, summary, actions"], title_size=14)
     chat = Box(d, "chat", 810, 330, 200, 170, "Chat engine", ["bge-m3 index per note", "retrieve turns", "answer with citations", "sessions kept"])
     store = Box(d, "store", 640, 720, 300, 120, "Notes on disk", ["audio, meta, status per note", "transcript.json and .md", "chunks index, chats, voices"])
     # outside the server
-    llm = Box(d, "llm", 1080, 450, 210, 390, "LLM box (optional)", ["Ollama on another", "machine on the tailnet", "", "qwen3.6:35b-a3b", "bge-m3 embeddings", "", "woken by Wake-on-LAN", "powers itself off", "when idle"], "ext")
+    llm = Box(d, "llm", 1080, 450, 210, 390, "LLM box (optional)", ["llama.cpp on another", "machine on the tailnet", "", "Qwen4-35B-A3B", "only turns with Hindi", "", "woken by Wake-on-LAN", "powers itself off", "when idle"], "ext")
     claude = Box(d, "claude", 1080, 330, 210, 90, "Anthropic", ["Claude Code headless,", "owner only"], "cloud")
 
     d.link("card", "phone", [card.at("b", 140), phone.at("t", 140)], "chunks over\nWi-Fi", label_left=True)
@@ -195,7 +195,7 @@ def system():
     d.link("work", "store", [work.at("b", 690), store.at("t", 690)], "write")
     d.link("chat", "store", [chat.at("b", 900), store.at("t", 900)], "read turns")
     d.link("work", "llm", [work.at("b", 560), (560, 860), (1060, 860), (1060, 825), llm.at("l", 825)], "rewrite and summarise", label_at=1)
-    d.link("chat", "llm", [chat.at("r", 480), llm.at("l", 480)], "embed,\nanswer", both=True)
+    d.link("chat", "llm", [chat.at("r", 480), llm.at("l", 480)], "answer", both=True)
     d.link("chat", "claude", [chat.at("r", 375), claude.at("l", 375)], "owner's choice", dashed=True, both=True)
     for n, key in [(1, "phone"), (2, "ts"), (3, "api"), (4, "work"), (5, "llm"), (6, "store"), (7, "chat"), (8, "claude"), (9, "cc"), (10, "card"), (11, "waker")]:
         d.badge(n, key)
