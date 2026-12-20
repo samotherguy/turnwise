@@ -331,6 +331,23 @@ lessons: what to remember for future dictations. Usually none: return [] when th
 Never make a rule out of one message's content, and never a rule that only repeats a word fix."""
 
 
+WAKE_WAIT = 90
+
+
+def llm_ready(wait=WAKE_WAIT):
+    """The LLM box powers off when idle and takes about a minute to come back. Fix can't do without it (unlike
+    plain dictation, which falls back to the raw words), so wake it and wait. -> whether it answered in time."""
+    if pl.llm_up(1):
+        return True
+    threading.Thread(target=pl.wake_llm, daemon=True).start()
+    end = time.time() + wait
+    while time.time() < end:
+        time.sleep(2)
+        if pl.llm_up(1):
+            return True
+    return False
+
+
 def swap_everywhere(heard, word, model_says):
     """A heard form becomes a replace-everywhere fix only if the model says so and it looks like a name or an
     abbreviation (a capital or a digit): lower-case forms are usually real words ("limbs", "take")."""
@@ -347,7 +364,7 @@ def fix(text, feedback="", wav=None, lang="en-IN", style="clean", field="text", 
             if not feedback.strip():
                 raise
     feedback = feedback.strip()
-    if not text.strip() or not feedback or not pl.llm_up(1):
+    if not text.strip() or not feedback or not llm_ready():
         return None
     lines = []
     if words:
@@ -414,7 +431,7 @@ def edits(typed, edited):
 def learn(typed, edited, words=()):
     """-> {"lessons": [...]}: suggestions from the words you changed by hand. Empty when there is nothing to learn."""
     pairs = [(o, n) for o, n in edits(typed, edited) if n not in words]
-    if not pairs or not pl.llm_up(1):
+    if not pairs or not llm_ready(wait=0):
         return {"lessons": [], "edits": len(pairs)}
     try:
         out = pl.llm_messages([{"role": "system", "content": LEARN_SYSTEM},

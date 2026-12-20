@@ -439,14 +439,14 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
             val json = if (original.isBlank()) null else withContext(Dispatchers.IO) {
                 post("/api/dictate/fix", listOf("text" to original.trim(), "feedback" to heard, "lang" to settings.language, "style" to style,
                     "field" to ctx.field, "words" to DictationCleanup.targets(settings.words).joinToString("\n"),
-                    "rules" to settings.rules.joinToString("\n")), pcm, 30_000)
+                    "rules" to settings.rules.joinToString("\n")), pcm, 120_000)   // the server may wake the LLM box first
             }
             fixingWork = false
             if (g != generation) return@launch
             phase = Phase.IDLE
             live = ""
             val fixed = json?.optString("text").orEmpty()
-            if (fixed.isBlank()) { note = "Couldn't fix it: Fix needs Turnwise AI, which didn't answer. Try again in a moment."; return@launch }
+            if (fixed.isBlank()) { note = "Couldn't fix it: Turnwise AI didn't answer within two minutes. Try again later."; return@launch }
             Log.i(TAG, "fix: ${json?.optString("feedback")} -> $fixed")
             val replacement = FixRegion.fit(original, fixed)
             val ic = currentInputConnection
@@ -1120,8 +1120,9 @@ private fun Listening(ime: DictationIme, key: Color, ink: Color, faint: Color) {
                     when {
                         !working && ime.fixing -> "Say what's wrong  ${secs / 60}:${(secs % 60).toString().padStart(2, '0')}"
                         !working -> "Listening  ${secs / 60}:${(secs % 60).toString().padStart(2, '0')}"
-                        now - ime.workingSince > 4000 -> "Taking longer than usual…"
+                        ime.fixingWork && now - ime.workingSince > 8000 -> "Waking Turnwise AI, up to a minute…"
                         ime.fixing || ime.fixingWork -> "Fixing it"
+                        now - ime.workingSince > 4000 -> "Taking longer than usual…"
                         else -> "Writing it down"
                     },
                     color = faint, fontSize = 14.sp, fontWeight = FontWeight.Medium,

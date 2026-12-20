@@ -238,7 +238,7 @@ final class DictationService {
         } else {
             state.fixOf = nil; state.lessons = nil
             state.phase = .error
-            state.detail = "Couldn't fix it: Fix needs Turnwise AI, which didn't answer. Try again in a moment."
+            state.detail = "Couldn't fix it: Turnwise AI didn't answer within two minutes. Try again later."
         }
         DictationShared.write(state)
     }
@@ -265,7 +265,7 @@ final class DictationService {
             field("\r\n")
         }
         field("--\(boundary)--\r\n")
-        var req = URLRequest(url: url, timeoutInterval: 30)
+        var req = URLRequest(url: url, timeoutInterval: 120)   // the server may wake the LLM box first
         req.httpMethod = "POST"
         req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         guard let (data, resp) = try? await URLSession.shared.upload(for: req, from: body),

@@ -554,7 +554,8 @@ struct KeyboardView: View {
                     TimelineView(.periodic(from: .now, by: 0.5)) { t in
                         let secs = max(0, Int(t.date.timeIntervalSince(model.startedAt)))
                         Text(model.phase != .working ? String(format: model.fixing ? "Say what's wrong  %d:%02d" : "Listening  %d:%02d", secs / 60, secs % 60)
-                             : t.date.timeIntervalSince(model.workingSince) > 4 ? "Taking longer than usual…" : model.fixing ? "Fixing it" : "Writing it down")
+                             : model.fixing ? (t.date.timeIntervalSince(model.workingSince) > 8 ? "Waking Turnwise AI, up to a minute…" : "Fixing it")
+                             : t.date.timeIntervalSince(model.workingSince) > 4 ? "Taking longer than usual…" : "Writing it down")
                             .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).monospacedDigit()
                     }
                 }
