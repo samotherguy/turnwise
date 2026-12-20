@@ -16,6 +16,7 @@
 		48773D4AAB29E7242FC19AEF /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
 		4A14E2294B2351321EC506A1 /* ListenWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46299D8277481BD8D341304 /* ListenWidget.swift */; };
 		4C5DD228A14695657E2007CF /* frito_sit.png in Resources */ = {isa = PBXBuildFile; fileRef = DBFEE6A18E1F46A771263714 /* frito_sit.png */; };
+		4D271435B65329FB6DE93444 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 339FB18C590AF5BE7E2CA800 /* Assets.xcassets */; };
 		4F1897E63CCF1F2E447EE613 /* ListenShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1F3886349E597331449072 /* ListenShared.swift */; };
 		575331139E5E13ACE0F3CF8E /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28EED01C588E2BC551E8E46 /* Dictation.swift */; };
 		58EF68FD3CD7618A81782C7B /* frito_alert_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 8645704051437AF4F0F57D9F /* frito_alert_blink.png */; };
@@ -79,6 +80,7 @@
 		217AD16C71FDC38659BFF8DD /* Turnwise.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Turnwise.entitlements; sourceTree = "<group>"; };
 		275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationWelcome.swift; sourceTree = "<group>"; };
 		2A1473C8A9CF4164D4A33614 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		339FB18C590AF5BE7E2CA800 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		45EB615FD085419932D1B469 /* TurnwiseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurnwiseApp.swift; sourceTree = "<group>"; };
 		476EB8E0049604AFA800E4AE /* ramona_sit_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_sit_blink.png; sourceTree = "<group>"; };
 		4BD99A8AF98263F39D7934A7 /* frito_think_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_think_blink.png; sourceTree = "<group>"; };
@@ -134,6 +136,7 @@
 		2B23CB8BEE1D8A4CAC1773C5 /* Turnwise */ = {
 			isa = PBXGroup;
 			children = (
+				339FB18C590AF5BE7E2CA800 /* Assets.xcassets */,
 				C28EED01C588E2BC551E8E46 /* Dictation.swift */,
 				275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */,
 				7DA0F916AC4DF71519FF2731 /* Info.plist */,
@@ -335,6 +338,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4D271435B65329FB6DE93444 /* Assets.xcassets in Resources */,
 				8C8C2A870570052293847792 /* cats in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

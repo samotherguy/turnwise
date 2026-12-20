@@ -21,6 +21,9 @@ targets:
     configFiles:
       Debug: Config.xcconfig
       Release: Config.xcconfig
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: TurnwiseWidget
       - target: TurnwiseKeyboard
@@ -32,6 +35,9 @@ targets:
       path: Turnwise/Info.plist
       properties:
         CFBundleDisplayName: Turnwise
+        # Only HTTPS, which is exempt: saves answering the export question on every upload.
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleIconName: AppIcon
         TurnwiseAppGroup: group.$(APP_BUNDLE_ID)
         CFBundleURLTypes:
           - CFBundleURLName: listen
