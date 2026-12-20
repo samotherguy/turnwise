@@ -47,13 +47,13 @@ A turn in the transcript looks like this:
 
 ## Architecture
 
-<img src="docs/architecture.svg" alt="System architecture: the Cardputer pocket recorder feeds the phone app over Wi-Fi; the Android or iPhone app, with its dictation keyboard, and the web app reach Tailscale Serve over HTTPS; it adds the visitor's login and proxies to a FastAPI service on the Turnwise machine. The API queues jobs for one GPU worker, which writes notes to disk and calls an Ollama LLM, optionally on a second machine woken over Wake-on-LAN. A waker phone on the tailnet wakes and shuts down the machines. A chat engine reads the notes and answers with the local model or, for the owner, with Claude Code. Claude Code's skill and the CLI call the API locally. The API also takes keyboard dictation at /api/dictate.">
+<img src="docs/architecture.svg" alt="System architecture: the Cardputer pocket recorder feeds the phone app over Wi-Fi; the Android or iPhone app, with its dictation keyboard, and the web app reach Tailscale Serve over HTTPS; it adds the visitor's login and proxies to a FastAPI service on the Turnwise machine. The API queues jobs for one GPU worker, which writes notes to disk and sends the turns that contain Hindi to an LLM (Qwen4 on llama.cpp, or any model through Ollama), optionally on a second machine woken over Wake-on-LAN. A waker phone on the tailnet wakes and shuts down the machines. A chat engine reads the notes and answers with the local model or, for the owner, with Claude Code. Claude Code's skill and the CLI call the API locally. The API also takes keyboard dictation at /api/dictate.">
 
 1. **Phone.** The Android or iPhone app keeps a rolling buffer and sends a stretch you pick, a file you share to it, or the last minutes from the Cardputer. The web app records or uploads in the browser. With "On this phone" switched on, the app skips the rest of this list and makes the note on the device (item 12 under the app).
 2. **Tailscale Serve** terminates HTTPS on :8446 and stamps every request with the visitor's tailnet login, overwriting anything a client sent.
 3. **FastAPI** turns that login into a notes root (yours, or a guest's own), stores the upload and queues a job. It also serves the web app and the REST API both apps use.
-4. **One GPU worker** runs one job at a time: ffmpeg, DeepFilterNet on the CPU, pyannote and Qwen3-ASR with MMS alignment on the GPU, then matching against known voices.
-5. **The LLM pass** rewrites every turn as Hinglish and English and writes the title, summary and action items, on the same GPU or on a second machine that is woken over Wake-on-LAN and powers itself off when idle.
+4. **One GPU worker** runs one job at a time: ffmpeg, DeepFilterNet on the CPU, pyannote and Qwen3-ASR on the GPU, then matching against known voices.
+5. **The LLM pass** rewrites the turns that contain Hindi as Hinglish and English, copies the English ones, and writes the title, summary and action items: Qwen4 on llama.cpp, or any model through Ollama, on the same GPU or on a second machine that is woken over Wake-on-LAN and powers itself off when idle.
 6. **Each note is a folder**: the audio, meta and status, `transcript.json`, `transcript.md` and the chat index.
 7. **A question** retrieves turns with bge-m3, is answered by the local model, and cites the turns it used; tap one to play it.
 8. **The owner can ask Claude instead.** The retrieved turns then leave the tailnet, which is the only path that does.
@@ -67,12 +67,12 @@ The diagrams are drawn by [`docs/diagrams/build.py`](docs/diagrams/build.py), wh
 
 1. **Convert and clean.** ffmpeg makes a mono WAV. DeepFilterNet3 removes background noise in two-minute chunks in parallel on the CPU, attenuation capped at 30 dB by default. On by default; it can be turned off in Settings, and per job, for clean recordings.
 2. **Who spoke when.** pyannote `speaker-diarization-community-1` runs on the GPU and returns exclusive speaker turns plus one voice embedding per speaker.
-3. **What was said.** Qwen3-ASR-1.7B transcribes three-minute windows cut at silence, so the model has conversational context, prompted with a romanised Hinglish sentence so English words stay in Latin script. Meta's MMS forced aligner (via torchaudio) then gives every word a timestamp; Devanagari words are romanised with uroman for alignment only. Each word goes to the speaker whose turn contains it, and runs of words become turns. `ASR_MODE=turns` is the simpler alternative: one clip per speaker turn.
+3. **What was said.** Qwen3-ASR-1.7B transcribes one clip per speaker turn, eight at a time, prompted with a romanised Hinglish sentence so English words stay in Latin script. Each clip's output is capped at 512 tokens (`ASR_MAX_NEW_TOKENS`): a clip caught in a repetition loop used to run to 3,072 and hold up its whole batch, and the cap took a 36-minute meeting's transcription from 914 s to 270 s with every other clip's text unchanged. (The code also has a mode that transcribes three-minute windows and times each word with Meta's MMS aligner; it is not wired in.)
 4. **Who is this.** Each speaker's embedding is compared (cosine) with the voices stored in `speakers.json`. Above the threshold the name is applied. Naming a speaker in the app stores that voice, keeping the last ten samples per person.
-5. **Rewrite and summarise.** A local LLM through Ollama, with structured JSON output, rewrites each turn as Latin-script Hinglish and translates it to English, fifteen turns per request. A second pass writes the title, summary and action items, reducing long transcripts chunk by chunk first. The raw recognition is kept in the note and shown under an "Original" tab.
+5. **Rewrite and summarise.** Only the turns that contain Hindi go to the LLM; English turns are copied as spoken, which used to be most of the model's work. [`gate.py`](gate.py) finds Devanagari with a regex and Hindi typed in Latin letters ("Kya tha?") with a small character n-gram classifier trained on your own notes (`gate.py train --before <date>`): on 528 held-out turns it sends 99% of the Hindi ones and 7% of the English ones needlessly. The model file holds words from your meetings, so it stays beside the notes, never in the repo; without it every turn goes to the LLM. Recogniser loops are collapsed first. The LLM, with structured JSON output, rewrites each Hindi turn as Latin-script Hinglish and translates it to English, fifteen turns per request. A second pass writes the title, summary and action items, reducing long transcripts chunk by chunk first. The raw recognition is kept in the note and shown under an "Original" tab.
 6. **Store.** `transcript.md` for humans and Claude, `transcript.json` for code, `meta.json` with the SHA-256 of the source file.
 
-Models load lazily, stay resident between jobs, and unload after ten minutes idle. If Ollama runs on the same GPU, the speech models are unloaded before the LLM pass and reloaded on the next job; if it runs on another machine (below), nothing is ever evicted.
+Models load lazily, stay resident between jobs, and unload after ten minutes idle. If the LLM runs on the same GPU through Ollama, the speech models are unloaded before the LLM pass and reloaded on the next job; if it runs on another machine (below), nothing is ever evicted.
 
 ### Why these models
 
@@ -80,14 +80,24 @@ Models load lazily, stay resident between jobs, and unload after ten minutes idl
 | --- | --- | --- |
 | Speech recognition | Qwen3-ASR-1.7B | faster-whisper large-v3 on the same Hinglish phone clip misdetected the language as Malay and translated instead of transcribing. Kept as `ASR_BACKEND=whisper` for English-only use. |
 | Diarization | pyannote community-1 | The best open diarizer, and its output includes the embeddings the voice memory needs. Gated on Hugging Face (free, CC-BY-4.0). |
-| Word timing | torchaudio MMS forced aligner | Qwen's own aligner has no Hindi. Window mode with alignment matched per-turn mode on a three-minute clip and keeps context on hour-long meetings. |
+| Word timing | none yet | Turns carry start and end times. The unused window mode times each word with torchaudio's MMS aligner, because Qwen's own aligner has no Hindi. |
 | Noise removal | DeepFilterNet3 static binary | No Python dependencies, fast on CPU. Full-strength suppression removed quiet speakers, hence the cap. |
 | On the phone | Qwen3-ASR 0.6B and 1.7B as Q8 GGUF on llama.cpp (OpenCL), pyannote segmentation plus WeSpeaker through sherpa-onnx, Qwen3.5 2B for summaries | Measured on an S24 Ultra: the 1.7B is the box's quality at a third of real time but needs 5 GB, so the 0.6B is the default; Q4_K_M files die on the Adreno's OpenCL, Q8_0 and Q4_0 run; sherpa's clustering at 0.6 matched the box's speaker count best. Qwen3-ASR left to guess the language per window called Hindi TV Chinese, so it is told the language. |
-| Hinglish and summaries | Ollama, `qwen3.5:9b` by default | `qwen3.6:35b-a3b` on a second machine ran at the same speed and was slightly more verbatim (it kept a syllable the 9B dropped). Bigger models improve summaries, not the words or the speakers. |
+| Hinglish and summaries | Qwen4-35B-A3B on llama.cpp, on a second machine; Ollama with `qwen3.5:9b` is the default | On a 12 GB card Qwen4 generates about 34 tokens/s against 39 for `qwen3.6:35b-a3b`, but with the Hindi gate the translation step of a 36-minute meeting fell from 1,221 s to 342 s, and on eight held-out meetings from about 99 minutes in total to 22. A blind judge preferred the result to what had been stored. Qwen4 sometimes normalises spellings in the Hinglish line and can list too many minor action items. Bigger models improve summaries, not the words or the speakers. |
+| Which turns need the LLM | a character n-gram classifier (`gate.py`) | Asking the model itself to skip English turns made clearly worse output. A neural language detector flagged 26% of English turns; this 1.3 MB classifier on the CPU flags 7%. |
 
 ## Setup
 
-Tested on Ubuntu with one RTX A2000 (12 GB), Python 3.12, ffmpeg, and Ollama already installed. A 30-minute recording takes about nine minutes end to end on that card.
+Tested on Ubuntu with one RTX A2000 (12 GB), Python 3.12, ffmpeg, and Ollama already installed, with the LLM on a second machine of the same kind. A 36-minute meeting takes about 14 minutes end to end:
+
+| Stage | Before the speed-ups | Now |
+| --- | --- | --- |
+| Noise removal | 80 s | 80 s |
+| Who spoke when | 99 s | 99 s |
+| Transcription | 914 s | 270 s |
+| Hinglish and English | 1,221 s | 342 s |
+| Summary | 49 s | 54 s |
+| **Total** | **about 39 min** | **about 14 min** |
 
 ```bash
 git clone https://github.com/samotherguy/turnwise
@@ -114,19 +124,20 @@ Both are documented on their own: [`waker/README.md`](waker/README.md) turns an 
 
 ### A second machine for the LLM
 
-If you have another box on the tailnet, the LLM pass can live there so the transcription GPU is never shared and the model stays loaded:
+If you have another box on the tailnet, the LLM pass can live there so the transcription GPU is never shared and the model stays loaded. The setup this is run with is Qwen4-35B-A3B on llama.cpp's server:
 
 ```bash
-# on the second machine
-bash scripts/setup-ollama-remote.sh <its-tailscale-ip> qwen3.6:35b-a3b
+# on the second machine (12 GB GPU and 32 GB RAM)
+bash scripts/setup-llamacpp-remote.sh <its-tailscale-ip>
 # on the transcription machine, in ~/.config/audio-notes/env
-OLLAMA_URL=http://<its-tailscale-ip>:11434
-LLM_MODEL=qwen3.6:35b-a3b
+LLM_BACKEND=llamacpp
+OLLAMA_URL=http://<its-tailscale-ip>:8090
+LLM_MODEL=qwen4-35b-a3b
 ```
 
-The script binds Ollama to that one address only. A 35B mixture-of-experts model with 3B active parameters runs usefully on a 12 GB card with the rest in RAM; a dense model of that size would not.
+The script installs llama-server as a service bound to that one address, with attention on the GPU, the experts of the first layers in RAM, and the model's built-in draft module on (28 to 34 tokens/s in a short test). A 35B mixture-of-experts model with 3B active parameters runs usefully on a 12 GB card with the rest in RAM; a dense model of that size would not. To use Ollama there instead: `bash scripts/setup-ollama-remote.sh <its-tailscale-ip> qwen3.6:35b-a3b`, then `OLLAMA_URL=http://<its-tailscale-ip>:11434` and that `LLM_MODEL`, without `LLM_BACKEND`. The chat's `bge-m3` embeddings still come from Ollama on the transcription machine unless `EMBED_URL` says otherwise.
 
-That box does not need to stay on. Add `WAKE_MAC=<its wired MAC>` to the env file and the server sends it a Wake-on-LAN packet whenever its Ollama is not answering, at the start of a transcription job (so it boots while the audio is being transcribed) and before any chat answer, then waits up to 150 s for it. On the second machine, `scripts/idle-off.sh` from root's crontab every 5 minutes powers it off after 90 minutes with no Ollama request, SSH connection, running container or GPU work. Wake-on-LAN needs a wired port with it enabled in the BIOS and `ethtool <nic> | grep Wake-on` showing `g`; if boot takes two minutes before Ollama answers, an unplugged second NIC is holding up `systemd-networkd-wait-online`.
+That box does not need to stay on. Add `WAKE_MAC=<its wired MAC>` to the env file and the server sends it a Wake-on-LAN packet whenever its LLM server is not answering, at the start of a transcription job (so it boots while the audio is being transcribed) and before any chat answer, then waits up to 150 s for it. On the second machine, `scripts/idle-off.sh` from root's crontab every 5 minutes powers it off after 90 minutes with no LLM request, SSH connection, running container or GPU work. Wake-on-LAN needs a wired port with it enabled in the BIOS and `ethtool <nic> | grep Wake-on` showing `g`; if boot takes two minutes before the LLM answers, an unplugged second NIC is holding up `systemd-networkd-wait-online`.
 
 ## Using it
 
@@ -143,7 +154,7 @@ That box does not need to stay on. Add `WAKE_MAC=<its wired MAC>` to the env fil
 
 **Asking questions.** The Ask button on the home screen (or "Ask about this recording" in a note's menu) opens a chat. Each answer is written only from transcript turns and lists them underneath: who, which recording, when, the Hinglish and the English. Tap one to play that moment in a small player that shows the words turn by turn and links into the full note. Chats are kept as sessions; clear one or start another from its menu. Follow-up questions keep the previous question's material in view, so "and what did she reply?" works.
 
-How it works: every note gets an index of its turns, embedded with `bge-m3` through Ollama together with the note's title (`EMBED_URL`, `EMBED_MODEL`; built when a note finishes and backfilled at startup, or with `cli.py reindex`). A question retrieves the closest chunks, boosts the chunks of any speaker named in the question, adds exact hits for rare words and numbers, and hands the model those turns with references it must cite. References it invents are dropped before you see them; a quoted passage it forgot to cite is matched back to its turn. Every Ollama call shares one context size, so the model keeps its cache between questions. On a 12 GB card the local model answers in 30 to 40 seconds; follow-ups are faster.
+How it works: every note gets an index of its turns, embedded with `bge-m3` through Ollama together with the note's title (`EMBED_URL`, `EMBED_MODEL`; built when a note finishes and backfilled at startup, or with `cli.py reindex`). A question retrieves the closest chunks, boosts the chunks of any speaker named in the question, adds exact hits for rare words and numbers, and hands the model those turns with references it must cite. References it invents are dropped before you see them; a quoted passage it forgot to cite is matched back to its turn. Every LLM call shares one context size, so the model keeps its cache between questions. On a 12 GB card the local model answers in 30 to 40 seconds; follow-ups are faster.
 
 The owner can switch a question to Claude. That runs the Claude Code CLI in headless mode on the server with `--setting-sources ""` and no MCP servers, so each question costs a few thousand tokens of overhead rather than the account's whole connector catalogue (`CLAUDE_BIN`, `CLAUDE_MODEL`). Be clear about what that means: the retrieved turns and the question go to Anthropic. The local model never leaves the tailnet, and guests never get the Claude option.
 
@@ -224,6 +235,7 @@ By default a new tailnet member can reach everything on your machines, not just 
 
 - **Speaker attribution is the weakest link**, as in every tool of this kind. The diarizer over-splits: one person can come back as two speakers in a long call, and short interjections ("okay", "correct") land in a mixed cluster. Naming a voice in three or four recordings makes matching robust; telling the diarizer how many people were in the room would help more and is not wired up yet.
 - **The Hinglish line is a rewrite.** The LLM re-scripts and translates; it does not hear anything. A small model occasionally tidies a filler word. The raw recognition is always kept.
+- **The Hindi gate misses about one Hindi turn in a hundred.** That turn is copied as spoken, with no English line under it. Retrain the gate on your own notes (`gate.py train --before <date>`, using notes from before it was switched on) as they grow.
 - **Qwen echoes its prompt** on silent stretches, producing the context sentence as if someone said it. These are stripped wherever they appear, and `repair` cleans older notes.
 - **No login.** Access control is the tailnet. Do not expose it further without putting something in front.
 - **The chat is retrieval, not reading.** The model sees the turns that matched, about two questions' worth, not the whole corpus. A question about something phrased very differently from how it was said can miss; the list of recordings in the prompt lets the model say which recording exists but was not retrieved.
@@ -238,7 +250,7 @@ Things I would do next, roughly in the order they would help:
 - **Speaker-count hint** at upload or record time, passed to the diarizer. The cheapest attribution gain available.
 - **Verbatim guard**: when a turn's Hinglish drifts too far in length from the raw recognition, keep the raw words and flag the turn.
 - **A/B the Hinglish fine-tune of Qwen3-ASR** ([Srota](https://discuss.huggingface.co/t/open-source-hinglish-asr-fine-tuned-from-qwen3-asr-0-6b-15-85-wer-on-conversational-test/176416), 0.6B) against the 1.7B base on real phone clips. The only open lever on word accuracy.
-- **Local LLM fallback** when the remote Ollama is unreachable, so the note still gets its Hinglish lines.
+- **Local LLM fallback** when the remote LLM is unreachable, so the note still gets its Hinglish lines.
 - **Subtitle auto-import**: drop a `.vtt` next to the recording and have names seeded without a command.
 - **Second worker** on a second GPU for bulk imports.
 - **Streaming answers** in the chat, token by token, instead of waiting for the whole reply.
@@ -251,7 +263,7 @@ Things I would do next, roughly in the order they would help:
 
 ## Licences
 
-Code is MIT, the Android and iPhone apps included. The models have their own terms: pyannote community-1 is CC-BY-4.0 and gated; Qwen3-ASR is Apache-2.0; DeepFilterNet is MIT/Apache-2.0; the MMS forced aligner weights are CC-BY-NC-4.0, which matters if you use this commercially. The Baloo 2 font bundled in `static/fonts/` is under the SIL Open Font License.
+Code is MIT, the Android and iPhone apps included. The models have their own terms: pyannote community-1 is CC-BY-4.0 and gated; Qwen3-ASR is Apache-2.0; DeepFilterNet is MIT/Apache-2.0; the MMS forced aligner weights, used only by the unwired window mode, are CC-BY-NC-4.0. Check the Qwen4 model card for its own terms. The Baloo 2 font bundled in `static/fonts/` is under the SIL Open Font License.
 
 ## Tests
 
