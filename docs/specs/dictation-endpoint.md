@@ -66,3 +66,14 @@ A long dictation would otherwise wait until ✓ for all its work: about 20 s for
 - `POST /api/dictate/finish`: `session`, `index` (the last piece's), `file` (the audio after the last cut, possibly empty). Waits for every piece and answers like `/api/dictate`, plus `pieces`.
 
 Finish answers `409` when a piece went missing, the GPU was busy, or the server restarted mid-dictation. The phone then sends the whole recording to `/api/dictate`, and after that falls back to its own text. Sessions live in memory only and go after ten minutes. A dictation too short to be cut simply uses `/api/dictate`.
+
+## Fixing what it typed
+
+After the keyboard types, a Fix button stays up. Tap it and say what went wrong ("it's Qwen not Gwen"). The keyboard remembers everything it typed into the box since the box was empty, so several dictations (talk, ✓, talk, ✓) count as one message and the feedback is about all of it. That memory starts again when the box is emptied or sent, when you move to another box, or after 10 minutes.
+
+- `POST /api/dictate/fix`: `text` (the message as typed), `file` (what you said about it) or `feedback` (the same, as text: the phone sends its own transcript when the server's GPU is taken), and the usual `lang`, `style`, `field`, `words` and `rules`. Answers `{"text", "feedback", "lessons", "ms"}`, or `503` when the models can't do it now.
+- `text` is the whole message with only the asked-for changes. The keyboard swaps it in if what it typed is still right before the cursor; if you edited it meanwhile, or the iPhone shows the keyboard too little of a long message, it copies the fix instead of overwriting.
+- `lessons` are suggestions, usually none. `{"kind": "word", "heard", "word", "everywhere"}` is a misheard name or term; `everywhere` is true only when what was heard is not a real word, and only then does it become a `heard -> word` fix line, so "take" is never replaced by "tick" everywhere. `{"kind": "rule", "rule"}` is a lasting preference, only when the feedback says always or never or describes a habit. The keyboard shows each as a button and keeps it only when you tap it.
+- `rules` ("How you like your text" in Settings, one per line) go with every dictation, after the word list and before the style, field and text, so the LLM box can reuse what it read for the request before.
+
+Nothing about the message or the feedback is stored on the server.
