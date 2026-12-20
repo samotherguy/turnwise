@@ -64,7 +64,7 @@ object DictationCleanup {
      * Instructions for a language model doing the full clean-up, on the phone (Apple Intelligence today). The
      * server uses the same rules (dictate.py). Pair it with [transcript].
      */
-    fun prompt(style: String, context: DictationContext, words: List<String>): String {
+    fun prompt(style: String, context: DictationContext, words: List<String>, rules: List<String> = emptyList()): String {
         val tone = when (style) {
             "formal" -> "Style: formal. Use polished, professional wording, but keep the same meaning and the same person speaking."
             "casual" -> "Style: casual, like a chat message. Lower-case is fine, no full stop needed at the end."
@@ -85,6 +85,7 @@ object DictationCleanup {
             append("\nThe text goes into a ${context.field} field.")
             if (context.field in setOf("search", "email address", "web address")) append(" Write it as typed into such a field: no sentence punctuation.")
             if (spelled.isNotEmpty()) append(" If the speaker says any of these words, spell them exactly so; otherwise ignore them: ${spelled.joinToString(", ")}.")
+            if (rules.isNotEmpty()) append("\nThe writer's own rules, which win over the style:\n").append(rules.joinToString("\n") { "- $it" })
             if (context.before.isNotEmpty()) append("\nThe text continues after this, which you must not repeat: \"${context.before.takeLast(300)}\"")
         }
     }

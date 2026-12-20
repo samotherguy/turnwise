@@ -43,6 +43,8 @@ final class DictationService {
         DictationShared.observe(DictationShared.stopNote) { [weak self] in Task { await self?.stopUtterance() } }
         DictationShared.observe(DictationShared.cancelNote) { [weak self] in self?.cancelUtterance() }
         DictationShared.observe(DictationShared.endNote) { [weak self] in self?.endSession() }
+        DictationShared.observe(DictationShared.lessonNote) { Self.saveLessons() }
+        Self.saveLessons()
         // Settings says whether the smart clean-up can run on this phone.
         var smart = false
         if #available(iOS 26, *) { smart = SystemLanguageModel.default.availability == .available }
@@ -151,8 +153,9 @@ final class DictationService {
         DictationShared.write(state)
         pieceTick?.cancel()
         pieces = nil
-        if DictationSettings.shared.engine == "server" {
-            let p = Pieces(context: DictationShared.readContext())
+        let ctx = DictationShared.readContext()
+        if DictationSettings.shared.engine == "server" && ctx.fix == nil {
+            let p = Pieces(context: ctx)
             pieces = p
             pieceTick = Task { [capture] in
                 while !Task.isCancelled {
@@ -175,6 +178,7 @@ final class DictationService {
         let (wav, device, drop) = capture.end()
         NSLog("Turnwise dictation: engine %@, %d bytes of audio", DictationSettings.shared.engine, wav?.count ?? 0)
         let context = DictationShared.readContext()
+        if let message = context.fix { return await finishFix(message: message, wav: wav, device: device, drop: drop, context: context) }
         var text = ""
         var used = "this phone"
         if DictationSettings.shared.engine == "server", let wav {
@@ -208,7 +212,78 @@ final class DictationService {
             state.detail = "Transcribed on \(used)"
         }
         state.engine = used == "server" ? "server" : used.hasPrefix("this phone (") ? "fallback" : "device"
+        state.fixOf = nil; state.lessons = nil
         DictationShared.write(state)
+    }
+
+    /// After Fix: what you said about the message goes to the server with the message; the keyboard swaps in
+    /// the corrected one. If the server's GPU is taken, it gets this phone's transcript of what you said instead.
+    private func finishFix(message: String, wav: Data?, device: () async -> String, drop: () -> Void, context: FieldContext) async {
+        var out = await Self.fix(message: message, wav: wav, feedback: "", context: context)
+        if out == nil {
+            let heard = await device()
+            if !heard.isEmpty { out = await Self.fix(message: message, wav: nil, feedback: heard, context: context) }
+        } else {
+            drop()
+        }
+        extend()
+        state.id += 1
+        if let out {
+            state.text = out.text
+            state.fixOf = message
+            state.lessons = out.lessons
+            state.phase = .done
+            state.detail = "Fixed on Turnwise AI"
+        } else {
+            state.fixOf = nil; state.lessons = nil
+            state.phase = .error
+            state.detail = "Couldn't fix it: Fix needs Turnwise AI, which didn't answer. Try again in a moment."
+        }
+        DictationShared.write(state)
+    }
+
+    /// POST /api/dictate/fix. Nil if the server is away, busy or slow.
+    private static func fix(message: String, wav: Data?, feedback: String, context: FieldContext) async -> (text: String, lessons: [FixLesson])? {
+        guard !serverURL.isEmpty, let url = URL(string: serverURL + "/api/dictate/fix") else { return nil }
+        let boundary = "turnwise-\(UUID().uuidString)"
+        var body = Data()
+        func field(_ s: String) { body.append(s.data(using: .utf8)!) }
+        func text(_ name: String, _ value: String) {
+            if !value.isEmpty { field("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n") }
+        }
+        text("text", message)
+        text("feedback", feedback)
+        text("lang", DictationSettings.shared.language)
+        text("style", style)
+        text("field", context.field)
+        text("words", DictationCleanup.shared.targets(words: words).joined(separator: "\n"))
+        text("rules", DictationSettings.shared.rules.joined(separator: "\n"))
+        if let wav {
+            field("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"feedback.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+            body.append(wav)
+            field("\r\n")
+        }
+        field("--\(boundary)--\r\n")
+        var req = URLRequest(url: url, timeoutInterval: 30)
+        req.httpMethod = "POST"
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        guard let (data, resp) = try? await URLSession.shared.upload(for: req, from: body),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let fixed = json["text"] as? String, !fixed.isEmpty else { return nil }
+        NSLog("Turnwise dictation: fix heard: %@", json["feedback"] as? String ?? "")
+        let lessons = (json["lessons"] as? [[String: Any]] ?? []).map {
+            FixLesson(kind: $0["kind"] as? String ?? "", heard: $0["heard"] as? String ?? "", word: $0["word"] as? String ?? "",
+                      everywhere: $0["everywhere"] as? Bool ?? false, rule: $0["rule"] as? String ?? "")
+        }
+        return (fixed, lessons)
+    }
+
+    /// The lessons you tapped Save on in the keyboard, added to the word list or your rules.
+    static func saveLessons() {
+        for l in DictationShared.takeLessons() {
+            Lesson(kind: l.kind, heard: l.heard, word: l.word, everywhere: l.everywhere, rule: l.rule).save(prefs: DictationSettings.shared)
+        }
     }
 
     /// The keyboard's ✕: throw the recording away.
@@ -243,7 +318,7 @@ final class DictationService {
     private static func smartCleanup(_ raw: String, context: FieldContext) async -> String? {
         guard #available(iOS 26, *), SystemLanguageModel.default.availability == .available else { return nil }
         let cleanup = DictationCleanup.shared
-        let instructions = cleanup.prompt(style: style, context: kotlin(context), words: words)
+        let instructions = cleanup.prompt(style: style, context: kotlin(context), words: words, rules: DictationSettings.shared.rules)
         let answer = await withTaskGroup(of: String?.self) { group in
             group.addTask {
                 let session = LanguageModelSession(instructions: instructions)
@@ -280,6 +355,8 @@ final class DictationService {
         if !context.before.isEmpty { text("before", context.before) }
         let targets = DictationCleanup.shared.targets(words: words)
         if !targets.isEmpty { text("words", targets.joined(separator: "\n")) }
+        let rules = DictationSettings.shared.rules
+        if !rules.isEmpty { text("rules", rules.joined(separator: "\n")) }
         field("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
         body.append(wav)
         field("\r\n--\(boundary)--\r\n")
@@ -585,7 +662,8 @@ final class Pieces {
             if self.failed { return }
             let fields = ["session": id, "index": "\(i)", "lang": DictationSettings.shared.language, "style": DictationService.style,
                           "field": ctx.field, "before": ctx.before,
-                          "words": DictationCleanup.shared.targets(words: DictationService.words).joined(separator: "\n")]
+                          "words": DictationCleanup.shared.targets(words: DictationService.words).joined(separator: "\n"),
+                          "rules": DictationSettings.shared.rules.joined(separator: "\n")]
             let ok = (await Self.post("/api/dictate/piece", fields, audio, timeout: 10))?["ok"] as? Bool == true
             NSLog("Turnwise dictation: piece %d, %d ms, %@", i, audio.count / 32, ok ? "sent" : "failed")
             if !ok { self.failed = true }

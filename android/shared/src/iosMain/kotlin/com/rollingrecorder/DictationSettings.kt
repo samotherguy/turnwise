@@ -27,6 +27,11 @@ object DictationSettings : DictationPrefs {
         get() = d.stringForKey("dictation_words") ?: ""
         set(v) = d.setObject(v, "dictation_words")
 
+    /** How you like your text, one rule per line; sent with every dictation. */
+    override var rulesText: String
+        get() = d.stringForKey("dictation_rules") ?: ""
+        set(v) = d.setObject(v, "dictation_rules")
+
     /** Spoken shortcuts: "my calendar link = https://…". */
     override var snippetsText: String
         get() = d.stringForKey("dictation_snippets") ?: ""

@@ -63,6 +63,10 @@ class Settings(context: Context) : Prefs, DictationPrefs {
         get() = prefs.getString("dictation_snippets", "") ?: ""
         set(value) { prefs.edit().putString("dictation_snippets", value).apply() }
 
+    override var rulesText: String
+        get() = prefs.getString("dictation_rules", "") ?: ""
+        set(value) { prefs.edit().putString("dictation_rules", value).apply() }
+
     override var wordsText: String
         get() = prefs.getString("dictation_words", "") ?: ""
         set(value) { prefs.edit().putString("dictation_words", value).apply() }

@@ -13,6 +13,8 @@ enum DictationShared {
     static let cancelNote = "com.rollingrecorder.turnwise.dictate.cancel"
     /// Ends the session: the microphone goes off until the keyboard opens Turnwise again.
     static let endNote = "com.rollingrecorder.turnwise.dictate.end"
+    /// The keyboard saved a lesson from a Fix: the app adds it to its word list or rules.
+    static let lessonNote = "com.rollingrecorder.turnwise.dictate.lesson"
     static let openURL = URL(string: "turnwise://dictate")!
 
     enum Phase: String, Codable { case idle, listening, working, done, error }
@@ -29,6 +31,10 @@ enum DictationShared {
         /// Which recogniser is in use, for the keyboard's badge: "server", "device", or "fallback" when the
         /// server failed and this phone's recogniser wrote the text. Optional so older files still read.
         var engine: String?
+        /// Set when this text is a Fix: the message it replaces. Optional so older files still read.
+        var fixOf: String?
+        /// What the Fix suggested remembering.
+        var lessons: [FixLesson]?
 
         /// A session is live while its time hasn't run out and the app keeps writing its heartbeat.
         var alive: Bool { aliveUntil > Date().timeIntervalSince1970 && DictationShared.age() < 12 }
@@ -67,6 +73,25 @@ enum DictationShared {
     static func readContext() -> FieldContext {
         guard let f = contextFile, let d = try? Data(contentsOf: f), let c = try? JSONDecoder().decode(FieldContext.self, from: d) else { return FieldContext() }
         return c
+    }
+
+    private static var lessonsFile: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("dictation-lessons.json")
+    }
+
+    /// From the keyboard: keep this lesson. The app's settings aren't the keyboard's to write, so it waits here.
+    static func queueLesson(_ l: FixLesson) {
+        guard let f = lessonsFile else { return }
+        let all = takeLessons(remove: false) + [l]
+        if let d = try? JSONEncoder().encode(all) { try? d.write(to: f, options: .atomic) }
+        post(lessonNote)
+    }
+
+    /// In the app: the lessons the keyboard saved, removed from the queue.
+    static func takeLessons(remove: Bool = true) -> [FixLesson] {
+        guard let f = lessonsFile, let d = try? Data(contentsOf: f), let all = try? JSONDecoder().decode([FixLesson].self, from: d) else { return [] }
+        if remove { try? FileManager.default.removeItem(at: f) }
+        return all
     }
 
     private static var liveFile: URL? {

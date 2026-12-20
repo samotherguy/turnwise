@@ -44,6 +44,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -148,6 +150,15 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     var offerSwitch by mutableStateOf(false)
     /** The last dictation as typed, so Undo can take it out again; cleared once you type or move on. */
     var lastInserted by mutableStateOf("")
+    /** What it typed into this box since it was empty, for Fix; [canFix] shows the button. */
+    private val memory = FixMemory()
+    var canFix by mutableStateOf(false)
+    /** Listening to what went wrong, not to a new dictation. */
+    var fixing by mutableStateOf(false)
+    /** Writing the fix, after ✓. */
+    var fixingWork by mutableStateOf(false)
+    /** What the last Fix suggested remembering; each is kept only if you tap it. */
+    val lessons = androidx.compose.runtime.mutableStateListOf<Lesson>()
     /** Which recogniser writes the text, for the badge: "server", "device", or "fallback" when the server failed. */
     var engine by mutableStateOf("device")
 
@@ -193,6 +204,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         if (phase == Phase.IDLE) note = ""
         lastInserted = ""
         shown = true
+        if (!restarting) { memory.clear(); canFix = false; lessons.clear() }
         if (phase == Phase.IDLE) engine = if (settings.engine == "server") "server" else "device"
         val t = info?.inputType ?: 0
         val v = t and EditorInfo.TYPE_MASK_VARIATION
@@ -252,7 +264,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         r.start()
         phase = Phase.LISTENING
         startedAt = System.currentTimeMillis()
-        if (settings.engine == "server") {
+        if (settings.engine == "server" && !fixing) {
             val ctx = context()
             val p = Pieces(ctx, styleFor(ctx))
             pieces = p
@@ -277,6 +289,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         val ctx = context()
         val style = styleFor(ctx)
         val g = ++generation
+        if (fixing) { fixing = false; finishFix(pcm, r, ctx, style, g); return }
         scope.launch {
             // The server and the phone's own recogniser at the same time; the phone's text is the fallback.
             val fromServer = if (settings.engine == "server" && pcm.size > 3200) async(Dispatchers.IO) {
@@ -296,11 +309,14 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
                 final.isNotBlank() -> {
                     settings.rememberDictation(final)
                     val ic = currentInputConnection
-                    val before = ic?.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+                    val before = ic?.getTextBeforeCursor(memory.typed.length + 1, 0)?.toString().orEmpty()
                     val gap = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
                     val typed = shown && ic != null && ic.commitText(gap + final, 1)
                     if (typed) {
                         lastInserted = gap + final
+                        memory.add(gap + final, before, System.currentTimeMillis())
+                        canFix = true
+                        lessons.clear()
                         window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                         note = if (settings.engine == "server" && from == "phone") "Couldn't reach Turnwise AI, so this phone wrote it" else ""
                     } else {
@@ -323,10 +339,75 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         if (t.isNotEmpty() && ic.getTextBeforeCursor(t.length, 0)?.toString() == t) ic.deleteSurroundingText(t.length, 0)
         lastInserted = ""
         note = ""
+        memory.dropLast(); canFix = memory.pieces > 0; lessons.clear()
+    }
+
+    /** Fix: listen to what went wrong with the message it typed in this box (all of it, not just the last part). */
+    fun fix() {
+        if (phase != Phase.IDLE) return
+        if (!memory.usable(System.currentTimeMillis())) { canFix = false; return }
+        lessons.clear()
+        fixing = true
+        talk()
+        if (phase != Phase.LISTENING) fixing = false
+    }
+
+    /** Keeps what the last Fix suggested: a word for the word list, or a rule for how you like your text. */
+    fun saveLesson(l: Lesson) {
+        l.save(settings)
+        lessons.remove(l)
+        note = "Saved. You can change it in Turnwise › Settings › Dictation keyboard."
+    }
+
+    /** Sends the message and what you said about it to the server; swaps the corrected message in. */
+    private fun finishFix(pcm: ByteArray, r: PhoneRecognizer, ctx: DictationContext, style: String, g: Int) {
+        val message = memory.message
+        fixingWork = true
+        scope.launch {
+            val heard = r.finish()             // the phone's own words: used if the server's GPU is taken
+            val json = withContext(Dispatchers.IO) {
+                post("/api/dictate/fix", listOf("text" to message, "feedback" to heard, "lang" to settings.language, "style" to style,
+                    "field" to ctx.field, "words" to DictationCleanup.targets(settings.words).joinToString("\n"),
+                    "rules" to settings.rules.joinToString("\n")), pcm, 30_000)
+            }
+            fixingWork = false
+            if (g != generation) return@launch
+            phase = Phase.IDLE
+            live = ""
+            val fixed = json?.optString("text").orEmpty()
+            if (fixed.isBlank()) { note = "Couldn't fix it: Fix needs Turnwise AI, which didn't answer. Try again in a moment."; return@launch }
+            Log.i(TAG, "fix: ${json?.optString("feedback")} -> $fixed")
+            val ic = currentInputConnection
+            val typed = memory.typed
+            val before = ic?.getTextBeforeCursor(typed.length + 1, 0)?.toString().orEmpty()
+            if (shown && ic != null && memory.intact(before)) {
+                val replacement = memory.replacement(fixed)
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(typed.length, 0)
+                ic.commitText(replacement, 1)
+                ic.endBatchEdit()
+                memory.replaced(replacement, System.currentTimeMillis())
+                lastInserted = ""
+                window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                note = "Fixed"
+            } else {
+                // You changed the text meanwhile: don't overwrite your edit, keep the fix on the clipboard.
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Fixed dictation", fixed))
+                note = "The text changed meanwhile, so the fixed version is copied instead. Paste it where you like."
+            }
+            val found = json?.optJSONArray("lessons")
+            lessons.clear()
+            for (i in 0 until (found?.length() ?: 0)) {
+                val o = found!!.getJSONObject(i)
+                lessons += Lesson(o.optString("kind"), o.optString("heard"), o.optString("word"), o.optBoolean("everywhere"), o.optString("rule"))
+            }
+        }
     }
 
     fun cancel() {
         generation++
+        fixing = false; fixingWork = false
         autoStop?.cancel()
         pieceTick?.cancel(); pieces = null      // the server forgets an unfinished session by itself
         capture?.stop(); capture = null
@@ -348,6 +429,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         val multiLine = ((info?.inputType ?: 0) and EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE) != 0
         if (!multiLine && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
             currentInputConnection?.performEditorAction(action)
+            memory.clear(); canFix = false; lessons.clear()     // sent or searched: that message is done
         } else {
             currentInputConnection?.commitText("\n", 1)
         }
@@ -424,7 +506,8 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
                 before?.join()
                 if (failed) return@launch
                 val fields = mutableListOf("session" to id, "index" to "$i", "lang" to settings.language, "style" to style,
-                    "field" to ctx.field, "before" to ctx.before, "words" to DictationCleanup.targets(settings.words).joinToString("\n"))
+                    "field" to ctx.field, "before" to ctx.before, "words" to DictationCleanup.targets(settings.words).joinToString("\n"),
+                    "rules" to settings.rules.joinToString("\n"))
                 val ok = post("/api/dictate/piece", fields, audio, 10_000)?.optBoolean("ok") == true
                 Log.i(TAG, "piece $i: ${audio.size / 32} ms, ${if (ok) "sent" else "failed"}")
                 if (!ok) failed = true
@@ -500,6 +583,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         if (ctx.before.isNotEmpty()) field("before", ctx.before)
         val words = DictationCleanup.targets(settings.words)
         if (words.isNotEmpty()) field("words", words.joinToString("\n"))
+        if (settings.rules.isNotEmpty()) field("rules", settings.rules.joinToString("\n"))
         w("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
         body.write(wav(pcm))
         w("\r\n--$boundary--\r\n")
@@ -819,14 +903,44 @@ private fun Idle(ime: DictationIme, key: Color, ink: Color, faint: Color) {
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
                 }
+                if (ime.canFix && !ime.secure) {
+                    // Say what it got wrong in this message; it corrects all of it and can learn from it.
+                    Text(
+                        "Fix", color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50)).background(key)
+                            .clickable { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); ime.fix() }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
                 Text(
-                    ime.note.ifEmpty { if (ime.lastInserted.isNotEmpty() || ime.secure) "" else "Tap to talk, then ✓ when you're done" },
+                    ime.note.ifEmpty { if (ime.lastInserted.isNotEmpty() || ime.canFix || ime.secure) "" else "Tap to talk, then ✓ when you're done" },
                     color = faint, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
             if (!ime.secure) { EngineBadge(ime.engine, key, faint); Spacer(Modifier.width(8.dp)) }
             RoundKey(Icons.AutoMirrored.Rounded.Backspace, "Delete", key, ink, repeats = true) { ime.deleteBackward() }
             RoundKey(Icons.AutoMirrored.Rounded.KeyboardReturn, "Return", key, ink) { ime.enter() }
+        }
+        if (ime.lessons.isNotEmpty()) {
+            // What the Fix suggested remembering: tap one to keep it, or just carry on.
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (l in ime.lessons.toList()) {
+                    Text(
+                        l.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF3378F5))
+                            .clickable { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); ime.saveLesson(l) }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+                Text(
+                    "Not now", color = ink, fontSize = 13.sp, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(key).clickable { ime.lessons.clear() }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
         }
         Spacer(Modifier.weight(1f))
         if (ime.secure) {
@@ -912,8 +1026,10 @@ private fun Listening(ime: DictationIme, key: Color, ink: Color, faint: Color) {
                 val secs = ((now - ime.startedAt) / 1000).coerceAtLeast(0)
                 Text(
                     when {
+                        !working && ime.fixing -> "Say what's wrong  ${secs / 60}:${(secs % 60).toString().padStart(2, '0')}"
                         !working -> "Listening  ${secs / 60}:${(secs % 60).toString().padStart(2, '0')}"
                         now - ime.workingSince > 4000 -> "Taking longer than usual…"
+                        ime.fixing || ime.fixingWork -> "Fixing it"
                         else -> "Writing it down"
                     },
                     color = faint, fontSize = 14.sp, fontWeight = FontWeight.Medium,

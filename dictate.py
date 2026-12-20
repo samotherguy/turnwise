@@ -334,8 +334,12 @@ Never make a rule out of one message's content, and never a rule that only repea
 def fix(text, feedback="", wav=None, lang="en-IN", style="clean", field="text", words=(), rules=()):
     """-> {"text", "feedback", "lessons"}, or None when the LLM box can't do it now. Raises Busy for a cold GPU."""
     t0 = time.time()
-    if wav:
-        feedback = latin(transcribe(wav, lang, words))
+    if wav:   # spoken: the server's transcript, or the phone's own if the GPU is taken
+        try:
+            feedback = latin(transcribe(wav, lang, words)) or feedback
+        except Busy:
+            if not feedback.strip():
+                raise
     feedback = feedback.strip()
     if not text.strip() or not feedback or not pl.llm_up(1):
         return None
