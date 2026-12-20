@@ -47,7 +47,7 @@ A turn in the transcript looks like this:
 
 ## Architecture
 
-<img src="docs/architecture.svg" alt="System architecture: the Cardputer pocket recorder feeds the Android app over Wi-Fi; the Android app and the web app reach Tailscale Serve over HTTPS; it adds the visitor's login and proxies to a FastAPI service on the Turnwise machine. The API queues jobs for one GPU worker, which writes notes to disk and calls an Ollama LLM, optionally on a second machine woken over Wake-on-LAN. A waker phone on the tailnet wakes and shuts down the machines. A chat engine reads the notes and answers with the local model or, for the owner, with Claude Code. Claude Code's skill and the CLI call the API locally.">
+<img src="docs/architecture.svg" alt="System architecture: the Cardputer pocket recorder feeds the phone app over Wi-Fi; the Android or iPhone app, with its dictation keyboard, and the web app reach Tailscale Serve over HTTPS; it adds the visitor's login and proxies to a FastAPI service on the Turnwise machine. The API queues jobs for one GPU worker, which writes notes to disk and calls an Ollama LLM, optionally on a second machine woken over Wake-on-LAN. A waker phone on the tailnet wakes and shuts down the machines. A chat engine reads the notes and answers with the local model or, for the owner, with Claude Code. Claude Code's skill and the CLI call the API locally. The API also takes keyboard dictation at /api/dictate.">
 
 1. **Phone.** The Android or iPhone app keeps a rolling buffer and sends a stretch you pick, a file you share to it, or the last minutes from the Cardputer. The web app records or uploads in the browser. With "On this phone" switched on, the app skips the rest of this list and makes the note on the device (item 12 under the app).
 2. **Tailscale Serve** terminates HTTPS on :8446 and stamps every request with the visitor's tailnet login, overwriting anything a client sent.
@@ -189,7 +189,7 @@ adb install -r app/build/outputs/apk/full/debug/app-full-debug.apk
 There are three flavours. `full` is the app with everything, including the call-capture experiment (an accessibility service, which Play's policy forbids for call recording and Play Protect refuses to sideload, so it goes on with `adb install`). `play` (`assemblePlayDebug`) is the store build: the same app without that service and with none of your addresses, opening on the public [demo server](demo) until you set your own. `demo` (`assembleDemoDebug`) installs beside it as "Turnwise Demo" with its own
 package name and talks to the server's demo account, so you can show the app to people without a single real meeting
 on screen. The demo account is a small proxy in front of the server that fixes the login to `demo@turnwise`
-(`demo-notes/proxy.py`, see the GIF notes in `docs/`), published on its own Tailscale Serve port; the demo flavour's
+(kept outside this repo), published on its own Tailscale Serve port; the demo flavour's
 address is `turnwise.demo.url` in `local.properties`, defaulting to the full address with port 8448.
 
 Put your addresses in `android/local.properties` before building (`turnwise.url=https://<box>.<tailnet>.ts.net:8446`, `waker.url=https://waker.<tailnet>.ts.net:8491`); they become the app's defaults and can still be changed in Settings. Then, in the app: Settings → Server → your Tailscale Serve address (the phone must be on the tailnet), Listen → Start, and allow unrestricted battery use when it asks. To have the widget, long-press the home screen and add "Turnwise". The waker address in Settings defaults to the waker phone's tailnet name; the Cardputer address is blank, meaning "find it on the network".
@@ -204,9 +204,9 @@ Put your addresses in `android/local.properties` before building (`turnwise.url=
 
 ## The Turnwise keyboard
 
-A keyboard for both phones that turns speech into the text you would have typed: no "um"s, self-corrections applied, punctuation and lists in place, Hindi and English mixed freely. Tap the mic, talk, watch the words come in, tap ✓. On Android the keyboard uses the microphone itself. An iPhone keyboard may not, so the first time in a while it opens the Turnwise app, which keeps the microphone ready in the background for a few minutes (or longer, set in Settings) while you carry on where you were.
+A keyboard for both phones that turns speech into the text you would have typed: no "um"s, self-corrections applied, punctuation and lists in place, Hindi and English mixed freely. Tap the mic, talk, watch the words come in, tap ✓. On Android the keyboard uses the microphone itself. An iPhone keyboard may not, so the first time in a while it opens the Turnwise app, which keeps the microphone ready in the background for an hour (5 minutes, or until you end it, in Settings) while you carry on where you were.
 
-By default the phone does the work: Android's or Apple's recogniser, and on iPhones that have it Apple's on-device model for the clean-up. "Transcribe on: Server" sends each burst to `POST /api/dictate` on your box instead, which is better at Hinglish, and falls back to the phone if the server is slow or away. Longer dictation is sent in pieces while you talk, so the wait at the end stays short. The route is described in [`docs/specs/dictation-endpoint.md`](docs/specs/dictation-endpoint.md) and implemented in [`dictate.py`](dictate.py).
+By default the phone does the work: Android's or Apple's recogniser, and on iPhones that have it Apple's on-device model for the clean-up. "Transcribe on: Turnwise AI" sends each burst to `POST /api/dictate` on your box instead, which is better at Hinglish, and falls back to the phone if the server is slow or away. Longer dictation is sent in pieces while you talk, so the wait at the end stays short. The route is described in [`docs/specs/dictation-endpoint.md`](docs/specs/dictation-endpoint.md) and implemented in [`dictate.py`](dictate.py).
 
 ## More than one person
 

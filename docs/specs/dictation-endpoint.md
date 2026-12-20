@@ -2,7 +2,7 @@
 
 The Turnwise keyboard, on iPhone and Android, turns short bursts of speech into finished text and types it into whatever app is open. The aim is text you would have typed yourself: no "um"s, self-corrections applied, punctuation in place, lists where you listed things, and Hindi and English mixed freely.
 
-By default the phone does the work. It uses Apple's recogniser and, on iPhones that have it, Apple's on-device language model for the clean-up. Older phones get a simpler rule-based clean-up. When the person sets "Transcribe on: Server" in Settings, the app sends each burst here first and falls back to the phone if the server doesn't answer in time. The server is the better choice for Hinglish and for the full clean-up.
+By default the phone does the work. It uses the phone's own recogniser and, on iPhones that have it, Apple's on-device language model for the clean-up. Older phones get a simpler rule-based clean-up. When the person sets "Transcribe on: Turnwise AI" in Settings, the app sends each burst here first and falls back to the phone if the server doesn't answer in time. The server is the better choice for Hinglish and for the full clean-up.
 
 The server implements it in [`dictate.py`](../../dictate.py), and the demo server in [`demo/src/dictation.ts`](../../demo/src/dictation.ts). If the server is away or slow, the phone does the work.
 
@@ -36,7 +36,7 @@ Anything other than a 200 with a `text` string counts as a failure and the phone
 ## Two steps on the server
 
 1. **Speech to text** with the same model the pipeline uses for meetings, so Hinglish comes out as well as it does in notes.
-2. **Clean-up** with the local language model the chat already uses. The app's own prompt for Apple's model is a good starting point: `DictationCleanup.prompt` in `ios/Common/DictationCleanup.swift`. In short:
+2. **Clean-up** with the local language model the chat already uses. The app's own prompt for Apple's model is a good starting point: the clean-up prompt in `android/shared/src/commonMain/kotlin/com/rollingrecorder/DictationCleanup.kt`, which both apps use. In short:
    - Keep every point the speaker made, in their order and words.
    - Remove fillers, false starts and repeats.
    - Apply self-corrections ("at four, no wait, five" becomes "at 5"; "scratch that" drops what came before it).
@@ -49,7 +49,7 @@ Anything other than a 200 with a `text` string counts as a failure and the phone
 
 ## What the app expects
 
-- **Speed.** The app waits 6 seconds in all, then gives up and uses the phone. Both steps together should take 2 to 3 seconds for a 10-second burst. A dictation request should not queue behind a meeting being processed.
+- **Speed.** The app waits 8 seconds plus half a second per second of speech, at most 30, then gives up and uses the phone. Both steps together should take 2 to 3 seconds for a 10-second burst. A dictation request should not queue behind a meeting being processed.
 - **Warm models.** The pipeline unloads the speech model when idle and takes about 20 seconds to load it again, which is longer than the app waits. While dictation is in use, both models need to stay loaded, or this route needs small models of its own kept loaded.
 - **Hinglish in Latin script.** Hindi words come back written in English letters ("kal meeting hai"), not Devanagari, the same as the meeting transcripts.
 - **Nothing kept.** Dictation is not a note. Don't save the audio, the text, `before` or `words`, and don't list any of it in the notes.

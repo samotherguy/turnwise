@@ -31,7 +31,7 @@ Grant the microphone and notification permissions and allow unrestricted battery
 
 ## The Turnwise keyboard
 
-Turn it on in the phone's settings under keyboards (the menu names differ by phone), then pick it from the keyboard button in any text box. Tap the mic, talk, and tap ✓: the cleaned-up text goes into the field. Words show as they are heard. An Android keyboard may use the microphone itself, so unlike the iPhone there is no trip to the app; while Listen is recording it shares Listen's microphone. "Transcribe on" in Settings picks the phone's recogniser or the server's `/api/dictate`, which falls back to the phone if the server is slow or away. See [`../docs/specs/dictation-endpoint.md`](../docs/specs/dictation-endpoint.md).
+Turn it on in the phone's settings under keyboards (the menu names differ by phone), then pick it from the keyboard button in any text box. Tap the mic, talk, and tap ✓: the cleaned-up text goes into the field. Words show as they are heard. An Android keyboard may use the microphone itself, so unlike the iPhone there is no trip to the app; while Listen is recording it shares Listen's microphone. "Transcribe on" in Settings picks "On this phone" (the phone's recogniser) or "Turnwise AI" (the server's `/api/dictate`), which falls back to the phone if the server is slow or away. See [`../docs/specs/dictation-endpoint.md`](../docs/specs/dictation-endpoint.md).
 
 ## What to know
 
