@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // A public demo of the Turnwise API for the app stores: made-up meetings, real dictation and chat on Workers AI.
+  // Meant for the Workers Free plan: past the free daily allowance Workers AI refuses instead of billing,
+  // and src/budget.ts stops well before that so the demo says so plainly.
+  "name": "turnwise-demo",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": true,
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    // database_id comes from `wrangler d1 create turnwise-demo`; it is not a secret.
+    { "binding": "DB", "database_name": "turnwise-demo", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "vars": {
+    "STT_MODEL": "@cf/openai/whisper-large-v3-turbo",
+    "LLM_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+    // Neurons a day (the free allowance is 10,000): all visitors together, and one device.
+    "DAY_BUDGET": "8000",
+    "DEVICE_BUDGET": "600"
+  },
+  "triggers": { "crons": ["17 3 * * *"] },
+  "observability": { "enabled": true }
+}

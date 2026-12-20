@@ -1,0 +1,17 @@
+{
+  "name": "turnwise-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute turnwise-demo --remote --file schema.sql",
+    "db:init:local": "wrangler d1 execute turnwise-demo --local --file schema.sql",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4",
+    "typescript": "^7.1.2",
+    "wrangler": "^4"
+  }
+}
