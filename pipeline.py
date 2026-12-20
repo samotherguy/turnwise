@@ -224,8 +224,10 @@ def split_long(audio, clips, max_len=30.0, search=8.0):
     return out
 
 
-def transcribe_clips(audio, clips, lang, status=lambda d: None):
-    """audio: float32 16k mono. -> [(text, lang)] per clip."""
+def transcribe_clips(audio, clips, lang, status=lambda d: None, context=None):
+    """audio: float32 16k mono. -> [(text, lang)] per clip. context: the hint sentence, if not the default one."""
+    if context is None:
+        context = "" if lang == "hi" else HINGLISH_CONTEXT
     n = len(audio)
     pad = int(0.3 * SR)
     arrays = [audio[max(0, int(s * SR) - pad): min(n, int(e * SR) + pad)] for s, e, _ in clips]
@@ -235,14 +237,14 @@ def transcribe_clips(audio, clips, lang, status=lambda d: None):
         for i, a in enumerate(arrays):
             status(f"{i}/{len(arrays)}")
             segs, info = model.transcribe(a, language=lang, beam_size=5, vad_filter=False, condition_on_previous_text=False,
-                                          initial_prompt=None if lang == "hi" else HINGLISH_CONTEXT)
+                                          initial_prompt=context or None)
             res.append((" ".join(s.text.strip() for s in segs), info.language))
         return res
     res = []
     for i in range(0, len(arrays), 8):
         status(f"{i}/{len(arrays)}")
         results = model.transcribe(audio=[(a, SR) for a in arrays[i:i + 8]], language=LANG_NAMES.get(lang, "English"),
-                                   context="" if lang == "hi" else HINGLISH_CONTEXT)
+                                   context=context)
         res += [(strip_context(r.text), r.language) for r in results]
     return res
 

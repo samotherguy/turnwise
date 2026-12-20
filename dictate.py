@@ -12,7 +12,7 @@ import soundfile as sf
 
 import pipeline as pl
 
-LLM_TIMEOUT = 3.5          # the phone waits 6 s in all
+TERMS = "Names and terms: "
 SCHEMA = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}
 DEVANAGARI = re.compile(r"[\u0900-\u097F]+")
 _warming = threading.Lock()
@@ -36,7 +36,10 @@ def warm():
     return {"asr": pl.MODELS._asr is not None, "llm": llm}
 
 
-def transcribe(wav_bytes, lang):
+def transcribe(wav_bytes, lang, words=()):
+    """Always as Hinglish (English forced, with the romanised hint), whatever the phone's language: forcing Hindi
+    writes Devanagari that comes out badly in Latin letters ("kyuutt" for "cute"), as the meeting transcripts found.
+    The word list joins the hint, so names and abbreviations come out spelt your way."""
     audio, sr = sf.read(io.BytesIO(wav_bytes), dtype="float32")
     if audio.ndim > 1:
         audio = audio.mean(1)
@@ -49,12 +52,16 @@ def transcribe(wav_bytes, lang):
         raise Busy("busy")
     try:
         pl.MODELS.last_used = time.time()
-        hint = "hi" if (lang or "").startswith("hi") else None
-        (text, _), = pl.transcribe_clips(audio, [(0.0, len(audio) / pl.SR, "S")], hint)
+        context = pl.HINGLISH_CONTEXT + (f" {TERMS}{', '.join(words)}." if words else "")
+        # The speech model takes 30 s at a time; a long draft is cut at its quietest moments and joined again.
+        clips = pl.split_long(audio, [(0.0, len(audio) / pl.SR, "S")])
+        text = " ".join(t for t, _ in pl.transcribe_clips(audio, clips, None, context=context))
         pl.MODELS.last_used = time.time()
     finally:
         pl.MODELS.lock.release()
-    return pl.collapse_loops(text.strip())
+    # On a near-silent burst the model can echo its hint; drop the word list if it does.
+    text = re.sub(re.escape(TERMS) + r"[^.]*\.?", " ", text)
+    return pl.collapse_loops(re.sub(r"\s+", " ", text).strip())
 
 
 def latin(text):
@@ -103,6 +110,12 @@ The text goes into a {field} field."""
     return p
 
 
+def llm_timeout(raw):
+    """The clean-up writes the whole text out again: about 2.5 s for a short message, 15 s for a long email draft.
+    The phone waits 8 s plus half a second per second of speech, which leaves the speech model its share."""
+    return min(20, 4 + len(raw) / 40)
+
+
 def plausible(cleaned, raw):
     """A language model's answer counts only if it kept most of what was said (small models sometimes cut the
     start, or answer the text instead of tidying it)."""
@@ -119,7 +132,7 @@ def clean(raw, style="clean", field="text", before="", words=()):
         return None
     try:
         out = pl.llm_messages([{"role": "system", "content": prompt(style, field, before, list(words))},
-                               {"role": "user", "content": f"<transcript>{raw}</transcript>"}], SCHEMA, num_predict=600, timeout=LLM_TIMEOUT, wake=False)
+                               {"role": "user", "content": f"<transcript>{raw}</transcript>"}], SCHEMA, num_predict=600, timeout=llm_timeout(raw), wake=False)
     except Exception:
         return None
     text = (out.get("text") or "").strip()
@@ -128,6 +141,6 @@ def clean(raw, style="clean", field="text", before="", words=()):
 
 def dictate(wav_bytes, lang="en-IN", style="clean", field="text", before="", words=()):
     t0 = time.time()
-    raw = latin(transcribe(wav_bytes, lang))
+    raw = latin(transcribe(wav_bytes, lang, words))
     text = clean(raw, style, field, before, words) or raw
     return {"text": text, "raw": raw, "cleaned": text is not raw, "ms": int((time.time() - t0) * 1000)}

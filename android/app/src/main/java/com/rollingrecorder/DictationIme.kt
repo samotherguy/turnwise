@@ -419,9 +419,10 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         while (true) {
             try {
                 val c = URL("$base/api/dictate").openConnection() as HttpURLConnection
-                // 6 s, plus a quarter second per second of speech, at most 20 s (a long email takes the server longer).
+                // 8 s, plus half a second per second of speech, at most 30 s: the server's clean-up writes the whole
+                // text out again, about 15 s for a 40 s email draft. Same as the iPhone.
                 c.requestMethod = "POST"; c.connectTimeout = 3000; c.doOutput = true
-                c.readTimeout = minOf(20_000, 6_000 + pcm.size / 32 / 4)
+                c.readTimeout = minOf(30_000, 8_000 + pcm.size / 32 / 2)
                 c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
                 c.outputStream.use { it.write(body.toByteArray()) }
                 val code = c.responseCode

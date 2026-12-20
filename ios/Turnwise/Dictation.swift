@@ -21,9 +21,9 @@ final class DictationService {
         let minutes = Int(DictationSettings.shared.sessionMinutes)
         return minutes > 0 ? Double(minutes) * 60 : 30 * 24 * 3600
     }
-    /// How long to wait for the server: 6 s, plus a quarter second per second of speech (a 40 s email draft
-    /// takes the server longer than a short reply), at most 20 s. Same as Android.
-    static func serverTimeout(seconds: Double) -> TimeInterval { min(20, 6 + seconds / 4) }
+    /// How long to wait for the server: 8 s, plus half a second per second of speech (its clean-up writes the
+    /// whole text out again, about 15 s for a 40 s email draft), at most 30 s. Same as Android.
+    static func serverTimeout(seconds: Double) -> TimeInterval { min(30, 8 + seconds / 2) }
 
     private var engine: AVAudioEngine?
     private var state = DictationShared.read()
