@@ -40,6 +40,10 @@ class Settings(context: Context) : Prefs, DictationPrefs {
             prefs.edit().putString("waker_url", value).apply()
         }
 
+    override var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false)
+        set(value) { prefs.edit().putBoolean("onboarded", value).apply() }
+
     /** Where Listen records: "phone" (this device's mic) or "cardputer" (the Cardputer on the network). */
     // The dictation keyboard (DictationIme), same keys as the iPhone's.
     override var engine: String

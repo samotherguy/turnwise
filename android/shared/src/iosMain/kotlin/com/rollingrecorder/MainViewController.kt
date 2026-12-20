@@ -93,7 +93,15 @@ fun MainViewController(turnwiseUrl: String, wakerUrl: String): UIViewController 
     fun push(s: Screen) { stack.add(s) }
     fun pop() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
 
+    var onboarded by remember { mutableStateOf(prefs.onboarded) }
     AppTheme {
+        if (!onboarded) {
+            Onboarding(
+                keyboardHow = "Add it in the Settings app under General, Keyboard, Keyboards, and allow full access, then switch to it with the globe key.",
+                server = prefs.turnwiseUrl,
+            ) { prefs.onboarded = true; onboarded = true }
+            return@AppTheme
+        }
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             containerColor = MaterialTheme.colorScheme.background,

@@ -15,4 +15,7 @@ class IosPrefs(private val defaultTurnwise: String, private val defaultWaker: St
     override var notesView: String
         get() = get("notes_view", "date")
         set(v) = d.setObject(v, "notes_view")
+    override var onboarded: Boolean
+        get() = d.boolForKey("onboarded")
+        set(v) = d.setBool(v, "onboarded")
 }

@@ -8,4 +8,6 @@ interface Prefs {
     var wakerUrl: String
     /** Notes list grouping: "date" or "folder". */
     var notesView: String
+    /** True once the first-run pages have been seen or skipped. */
+    var onboarded: Boolean
 }
