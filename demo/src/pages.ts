@@ -38,8 +38,8 @@ Cloudflare. What it does with your data is described below.</li>
 field) and your list of words to spell correctly. The keyboard does not record or send anything you type.</li>
 <li><b>Questions</b> you ask in Ask.</li>
 </ul>
-<p>When the keyboard is set to transcribe on the phone, or the server can't be reached, dictation is handled by Apple's
-speech recognition on your iPhone and nothing is sent.</p>
+<p>When the keyboard is set to transcribe on the phone, or the server can't be reached, dictation is handled by your
+phone's own speech recognition and nothing is sent.</p>
 
 <h2>Listening</h2>
 <p>If you turn on listening, Turnwise keeps the last few hours of audio on your phone only, deleting the oldest as new
@@ -54,15 +54,17 @@ to give the answer and, under its terms, does not use it to train models.</li>
 <li><b>Recordings you upload</b> are transcribed; the audio is discarded and the transcript and summary are kept for
 7 days so you can look at them, then deleted. You can delete them sooner in the app.</li>
 <li><b>Chats</b> in Ask are kept for 7 days, then deleted. You can delete them sooner in the app.</li>
-<li>To keep the free demo fair, it counts how much each internet address uses each day. These counts are deleted
-after 3 days. Cloudflare also keeps short-lived request logs for running the service.</li>
+<li>The app makes a random ID for your phone, not linked to your name, account or any other app. The demo keeps your
+recordings and chats under it, so only your phone sees them.</li>
+<li>To keep the free demo fair, it counts how much each phone ID and each internet address uses each day. These counts
+are deleted after 3 days. Cloudflare also keeps short-lived request logs for running the service.</li>
 </ul>
 
 <h2>Permissions</h2>
 <ul>
 <li><b>Microphone</b>: to record meetings and dictation.</li>
 <li><b>Keyboard full access</b>: iPhone keyboards need it to reach the network and the Turnwise app, which does the
-recording. It is not used to read what you type.</li>
+recording. It is not used to read what you type. Android keyboards need only the microphone.</li>
 <li><b>Speech recognition</b>: for transcribing on the phone.</li>
 </ul>
 
@@ -81,6 +83,7 @@ recording. It is not used to read what you type.</li>
 set-up guide are in the <a href="https://github.com/samotherguy/turnwise">Turnwise repository</a>.</li>
 <li>To use the dictation keyboard on iPhone: Settings, General, Keyboard, Keyboards, Add New Keyboard, Turnwise, then
 turn on Allow Full Access. In any app, switch to it with the globe key and tap <b>Tap to talk</b>.</li>
+<li>On Android: turn on Turnwise in your phone's keyboard settings, then pick it from the keyboard button in any text box.</li>
 </ul>
 <h2>Common questions</h2>
 <ul>

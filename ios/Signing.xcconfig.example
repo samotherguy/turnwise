@@ -4,5 +4,5 @@
 // A free Apple ID works too ("Personal Team"); the app then has to be reinstalled every 7 days.
 DEVELOPMENT_TEAM = ABCDE12345
 
-// The app's bundle id (the widget gets <id>.widget, the App Group group.<id>). Must be unique across all of Apple. Change it if Xcode says the identifier is not available.
+// The app's bundle id (the widget gets <id>.widget, the keyboard <id>.keyboard, the App Group group.<id>). Must be unique across all of Apple. Change it if Xcode says the identifier is not available.
 APP_BUNDLE_ID = com.rollingrecorder.turnwise

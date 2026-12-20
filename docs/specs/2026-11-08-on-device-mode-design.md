@@ -44,4 +44,4 @@ size, delete. Source is `models.url` (default: the box's `/models/`), so the Pla
 
 ## Flavours
 
-`play` has no accessibility service, a first run that does not ask for a server, and works with phone notes only.
+`play` has no accessibility service and none of the owner's addresses. It was planned to work with phone notes only; it now opens on the public demo server (`demo/`) until a server is set in Settings.

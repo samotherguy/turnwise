@@ -86,7 +86,7 @@ private fun CardputerGuide() {
                 "Home menu" to "Arrows and Enter, or a number, open an app. The ` key (top left, esc) always returns home.",
                 "1 Recorder" to "Elapsed time and what is on the card. m keeps the last 30 minutes safe from the rolling buffer. r stops and starts listening.",
                 "2 Aircon" to "Mitsubishi Electric remote through the infrared LED on the top edge. p power, - and = temperature, m mode, f fan, Enter resends.",
-                "3 GPU box" to "Shows whether com and com-2 are on. w wakes com, l wakes com-2, o twice shuts com down. Works through the waker phone at home.",
+                "3 GPU box" to "Shows whether the GPU box and the LLM box are on. w wakes the GPU box, l wakes the LLM box, o twice shuts the GPU box down. Works through the waker phone at home.",
                 "4 Bookmark" to "Type a label and press Enter: it is stamped with the time and keeps that chunk. Useful mid-meeting.",
                 "5 Clock" to "A big clock, the date, and how much is buffered.",
                 "6 Network" to "Which Wi-Fi it is on and its address. w turns Wi-Fi off to save battery; the app then cannot reach it until you turn it back on.",
@@ -100,7 +100,7 @@ private fun CardputerGuide() {
     }
 }
 
-/** Wake or shut down the Turnwise box (com) and the LLM box (com-2) through the waker phone. */
+/** Wake or shut down the Turnwise box and the LLM box through the waker phone. */
 /** Where recordings are transcribed, and the models the phone needs for its own pipeline. */
 @Composable
 private fun OnDevicePanel() {

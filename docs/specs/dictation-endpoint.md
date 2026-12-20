@@ -54,6 +54,10 @@ Anything other than a 200 with a `text` string counts as a failure and the phone
 - **Hinglish in Latin script.** Hindi words come back written in English letters ("kal meeting hai"), not Devanagari, the same as the meeting transcripts.
 - **Nothing kept.** Dictation is not a note. Don't save the audio, the text, `before` or `words`, and don't list any of it in the notes.
 
+## Warming up
+
+`POST /api/dictate/warm` is sent when a dictation session starts, so the models are loaded by the first word. It answers at once.
+
 ## In pieces, while you talk
 
 A long dictation would otherwise wait until ✓ for all its work: about 20 s for a 35 s email draft, most of it the clean-up writing the text out again. So the phone also sends it in pieces, cut at pauses, and the server works on each while the person keeps talking.

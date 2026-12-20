@@ -210,7 +210,7 @@ def android():
     you = Box(d, "you", 30, 170, 190, 90, "You, in the app", ["five tabs and the", "screens they open"], "actor")
     you2 = Box(d, "you2", 30, 492, 190, 96, "You, outside it", ["home-screen widget,", "notification buttons"], "actor")
     Box(d, "app", 250, 100, 770, 660, "Turnwise Android app", [], "panel", container=True)
-    screens = Box(d, "screens", 270, 140, 730, 170, "Screens (Compose Multiplatform, shared with the iPhone app)", [], "frame", container=True)
+    screens = Box(d, "screens", 270, 140, 730, 170, "Screens (Compose; Notes, Ask and Settings shared with the iPhone app)", [], "frame", container=True)
     names = [("Notes", ["list, search,", "note, transcript"]), ("Ask", ["chats with", "cited sources"]), ("Listen", ["phone buffer or", "the Cardputer"]), ("Clips", ["saved clips,", "send, share"]), ("Settings", ["window, server,", "voices, power"])]
     for i, (t, ls) in enumerate(names):
         Box(d, f"s{i}", 285 + i * 143, 175, 128, 74, t, ls)

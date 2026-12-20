@@ -194,15 +194,15 @@ fun PowerPanel(settings: Prefs) {
                 Text(name, style = MaterialTheme.typography.bodyLarge)
                 Text(when (up) { true -> "Online · $role"; false -> "Off · $role"; null -> role }, style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(enabled = up == false, onClick = { run("Waking $name…") { if (llm) { Waker.wake(true); "Wake sent to $name." } else if (Waker.wakeAndWait()) "$name is up." else "$name did not come up. Try again." } }) { Text("Wake", color = if (up == false) Green else Mist) }
+            TextButton(enabled = up == false, onClick = { run("Waking $name…") { if (llm) { Waker.wake(true); "Wake sent to $name." } else if (Waker.wakeAndWait()) "${name.replaceFirstChar { it.uppercase() }} is up." else "$name did not come up. Try again." } }) { Text("Wake", color = if (up == false) Green else Mist) }
             TextButton(enabled = up == true, onClick = { confirmOff = llm }) { Text("Off", color = if (up == true) MaterialTheme.colorScheme.error else Mist) }
         }
     }
 
     Panel {
         SectionTitle("Power")
-        Machine("com", "Turnwise server", st?.server, llm = false)
-        Machine("com-2", "LLM box", st?.llm, llm = true)
+        Machine("GPU box", "Turnwise server", st?.server, llm = false)
+        Machine("LLM box", "language model", st?.llm, llm = true)
         polled.error?.let { Text("Waker: $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF9B9B)) }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         OutlinedTextField(
@@ -216,7 +216,7 @@ fun PowerPanel(settings: Prefs) {
     }
 
     confirmOff?.let { llm ->
-        val name = if (llm) "com-2" else "com"
+        val name = if (llm) "the LLM box" else "the GPU box"
         ConfirmDialog("Shut down $name?", "It powers off in a few seconds. Nothing wakes it again until you tap Wake or send a recording.", "Shut down", true, { confirmOff = null }) {
             confirmOff = null
             run("Shutting down $name…") { Waker.off(llm)?.let { "Could not shut down $name: $it" } ?: "$name is shutting down." }

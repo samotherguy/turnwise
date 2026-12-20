@@ -107,9 +107,9 @@ namespace {
   void drawBox() {
     title("GPU box");
     auto dot = [&](int y, const char* name, int up) { canvas.fillCircle(12, y + 4, 4, up == 1 ? GREEN : up == 0 ? RED : MIST); canvas.setTextSize(1); canvas.setTextColor(WHITE); canvas.setCursor(24, y); canvas.printf("%s  %s", name, up == 1 ? "online" : up == 0 ? "off" : "unknown"); };
-    dot(46, "com    Turnwise server", boxUp); dot(62, "com-2  LLM box", llmUp);
+    dot(46, "gpu    Turnwise server", boxUp); dot(62, "llm    LLM box", llmUp);
     line(84, net::connected() ? "via waker " + wakerUrl().substring(7) : "no wifi: cannot reach the waker");
-    line(104, "w wake com    l wake com-2    o shut down com (press twice)", WHITE);
+    line(104, "w wake gpu    l wake llm    o shut down gpu (press twice)", WHITE);
   }
   void drawBookmark() {
     title("Bookmark");
@@ -161,8 +161,8 @@ namespace {
         break;
       case BOX:
         if (c == 'w') { say(http("POST", wakerUrl() + "/wake").length() ? "wake sent to com" : "waker not reachable"); boxPolled = 0; }
-        if (c == 'l') { say(http("POST", wakerUrl() + "/wake/llm").length() ? "wake sent to com-2" : "waker not reachable"); }
-        if (c == 'o') { if (millis() - offArmed < 3000) { say(http("POST", wakerUrl() + "/off").indexOf("true") >= 0 ? "com shutting down" : "shutdown failed"); offArmed = 0; boxPolled = 0; } else { offArmed = millis(); say("press o again to shut down com"); } }
+        if (c == 'l') { say(http("POST", wakerUrl() + "/wake/llm").length() ? "wake sent to llm box" : "waker not reachable"); }
+        if (c == 'o') { if (millis() - offArmed < 3000) { say(http("POST", wakerUrl() + "/off").indexOf("true") >= 0 ? "gpu box shutting down" : "shutdown failed"); offArmed = 0; boxPolled = 0; } else { offArmed = millis(); say("press o again to shut down gpu box"); } }
         break;
       case BOOKMARK:
         if (input.length() < 40) input += c;
