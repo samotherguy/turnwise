@@ -549,6 +549,7 @@ private struct RoundKey<Content: View>: View {
     let action: () -> Void
     @ViewBuilder let content: () -> Content
     @State private var timer: Timer?
+    @State private var down = false
 
     var body: some View {
         content()
@@ -558,16 +559,25 @@ private struct RoundKey<Content: View>: View {
             .padding(.leading, 6)
             .contentShape(Circle())
             .accessibilityLabel(label).accessibilityAddTraits(.isButton)
-            .onTapGesture { if !repeats { action() } }
-            .gesture(repeats ? DragGesture(minimumDistance: 0)
+            // One touch handler only: a tap handler beside it would win and swallow the press.
+            // Delete fires on touch, then repeats while held; Return fires on touch.
+            .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in
-                    guard timer == nil else { return }
+                    guard !down else { return }
+                    down = true
                     action()
+                    guard repeats else { return }
                     timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { _ in
-                        timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in action() }
+                        MainActor.assumeIsolated {
+                            guard down else { return }
+                            timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
+                                MainActor.assumeIsolated { action() }
+                            }
+                        }
                     }
                 }
-                .onEnded { _ in timer?.invalidate(); timer = nil } : nil)
+                .onEnded { _ in down = false; timer?.invalidate(); timer = nil })
+            .accessibilityAction { action() }
     }
 }
 
