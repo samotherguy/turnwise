@@ -177,3 +177,94 @@ def dictate(wav_bytes, lang="en-IN", style="clean", field="text", before="", wor
     t2 = time.time()
     return {"text": text, "raw": raw, "cleaned": text is not raw, "ms": int((t2 - t0) * 1000),
             "asr_ms": int((t1 - t0) * 1000), "llm_ms": int((t2 - t1) * 1000)}
+
+
+# ---------- sent while you talk ----------
+# A long dictation comes in pieces, cut by the phone at pauses (docs/specs/dictation-endpoint.md, "In pieces").
+# Each piece is transcribed and cleaned up as soon as it arrives, continuing the text of the pieces before it,
+# so when you tap ✓ only the last few seconds are left to do. Nothing is kept: a session lives in memory, and
+# one nobody finishes goes after ten minutes.
+
+SESSIONS = {}
+_sessions = threading.Lock()
+SESSION_TTL = 600
+
+
+class Session:
+    def __init__(self, lang, style, field, before, words):
+        self.lang, self.style, self.field, self.before, self.words = lang, style, field, before, list(words)
+        self.raw, self.text = [], []
+        self.cleaned = True
+        self.failed = None
+        self.next = 0
+        self.started = time.time()
+        self.done = threading.Event()
+        self.queue = []
+        self.wake = threading.Condition()
+        threading.Thread(target=self.work, daemon=True).start()
+
+    def add(self, index, wav, last):
+        with self.wake:
+            self.queue.append((index, wav, last))
+            self.wake.notify()
+
+    def joined(self, parts):
+        out = ""
+        for p in parts:
+            out += ("\n" if p.startswith("- ") or out.endswith("\n") else " ") + p if out else p
+        return out
+
+    def work(self):
+        while True:
+            with self.wake:
+                while not self.queue:
+                    self.wake.wait()
+                index, wav, last = self.queue.pop(0)
+            if not self.failed:
+                if index != self.next:
+                    self.failed = f"piece {self.next} missing"
+                else:
+                    self.next += 1
+                    try:
+                        raw = latin(transcribe(wav, self.lang, self.words)) if wav else ""
+                    except Busy as e:
+                        self.failed = str(e)
+                        raw = ""
+                    if raw:
+                        before = (self.before + " " + self.joined(self.text)).strip()
+                        text = clean(raw, self.style, self.field, before, self.words)
+                        self.cleaned &= text is not None
+                        self.raw.append(raw)
+                        self.text.append(text or raw)
+            if last:
+                self.done.set()
+                return
+
+
+def piece(sid, index, wav, lang="en-IN", style="clean", field="text", before="", words=()):
+    """One piece of a dictation still being spoken. Answers at once; the work goes on in the background."""
+    with _sessions:
+        for k in [k for k, s in SESSIONS.items() if time.time() - s.started > SESSION_TTL]:
+            SESSIONS.pop(k).add(10 ** 9, b"", True)   # ends its worker
+        s = SESSIONS.get(sid)
+        if s is None:
+            if index != 0:
+                return {"ok": False, "error": "unknown session"}
+            s = SESSIONS[sid] = Session(lang, style, field, before, words)
+    s.add(index, wav, False)
+    return {"ok": True}
+
+
+def finish(sid, index, wav, wait=30):
+    """The last piece, after ✓: waits for every piece, then -> the whole text, or None if a piece went wrong."""
+    t0 = time.time()
+    with _sessions:
+        s = SESSIONS.pop(sid, None)
+    if s is None:
+        return None
+    s.add(index, wav, True)
+    if not s.done.wait(wait) or s.failed:
+        return None
+    text = s.joined(s.text)
+    return {"text": text, "raw": " ".join(s.raw), "cleaned": s.cleaned, "pieces": len(s.raw),
+            "ms": int((time.time() - t0) * 1000)}

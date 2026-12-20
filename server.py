@@ -190,6 +190,24 @@ def dictate(file: UploadFile = File(...), lang: str = Form("en-IN"), style: str 
         raise HTTPException(503, str(e))
 
 
+@app.post("/api/dictate/piece")
+def dictate_piece(session: str = Form(...), index: int = Form(...), file: UploadFile = File(...), lang: str = Form("en-IN"),
+                  style: str = Form("clean"), field: str = Form("text"), before: str = Form(""), words: str = Form("")):
+    """A piece of a dictation still being spoken, cut at a pause; worked on while the person keeps talking."""
+    import dictate as dc
+    return dc.piece(session, index, file.file.read(), lang, style, field, before, [w.strip() for w in words.splitlines() if w.strip()])
+
+
+@app.post("/api/dictate/finish")
+def dictate_finish(session: str = Form(...), index: int = Form(...), file: UploadFile = File(...)):
+    """The last piece, after ✓. 409 if a piece went missing or the GPU was busy: the phone then sends it whole."""
+    import dictate as dc
+    out = dc.finish(session, index, file.file.read())
+    if out is None:
+        raise HTTPException(409, "send it whole")
+    return out
+
+
 @app.post("/api/dictate/warm")
 def dictate_warm():
     """Sent when the keyboard starts a session, so the models are ready by the first word."""
