@@ -419,12 +419,15 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         while (true) {
             try {
                 val c = URL("$base/api/dictate").openConnection() as HttpURLConnection
-                c.requestMethod = "POST"; c.connectTimeout = 3000; c.readTimeout = 6000; c.doOutput = true
+                // 6 s, plus a quarter second per second of speech, at most 20 s (a long email takes the server longer).
+                c.requestMethod = "POST"; c.connectTimeout = 3000; c.doOutput = true
+                c.readTimeout = minOf(20_000, 6_000 + pcm.size / 32 / 4)
                 c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
                 c.outputStream.use { it.write(body.toByteArray()) }
                 val code = c.responseCode
                 if (code == 200) return JSONObject(c.inputStream.bufferedReader().readText()).let {
                     Log.i(TAG, "server heard: ${it.optString("raw")}")
+                    Log.i(TAG, "server wrote: ${it.optString("text")} (${it.optInt("ms")} ms)")
                     it.optString("text").ifBlank { null }
                 }
                 Log.i(TAG, "server answered $code")

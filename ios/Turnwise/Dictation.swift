@@ -21,7 +21,9 @@ final class DictationService {
         let minutes = Int(DictationSettings.shared.sessionMinutes)
         return minutes > 0 ? Double(minutes) * 60 : 30 * 24 * 3600
     }
-    private static let serverTimeout: TimeInterval = 6
+    /// How long to wait for the server: 6 s, plus a quarter second per second of speech (a 40 s email draft
+    /// takes the server longer than a short reply), at most 20 s. Same as Android.
+    static func serverTimeout(seconds: Double) -> TimeInterval { min(20, 6 + seconds / 4) }
 
     private var engine: AVAudioEngine?
     private var state = DictationShared.read()
@@ -258,7 +260,7 @@ final class DictationService {
         field("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
         body.append(wav)
         field("\r\n--\(boundary)--\r\n")
-        var req = URLRequest(url: url, timeoutInterval: serverTimeout)
+        var req = URLRequest(url: url, timeoutInterval: serverTimeout(seconds: Double(max(0, wav.count - 44)) / 32_000))
         req.httpMethod = "POST"
         req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         // "Warming" (503): the server's speech model had gone idle and is loading. Its text is much better than
@@ -270,6 +272,9 @@ final class DictationService {
             if code == 200 {
                 guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let text = json["text"] as? String else { return nil }
+                // Stays in the phone's own log: what the speech model heard, and what the clean-up made of it.
+                NSLog("Turnwise dictation: server heard: %@", json["raw"] as? String ?? "")
+                NSLog("Turnwise dictation: server wrote: %@ (%d ms)", text, json["ms"] as? Int ?? 0)
                 return text
             }
             NSLog("Turnwise dictation: server answered %d", code)

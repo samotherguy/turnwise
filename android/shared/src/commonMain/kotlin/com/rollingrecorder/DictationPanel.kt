@@ -63,11 +63,16 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
             else "Works offline and is instant. Best for plain English; mixed Hindi and English is less accurate.",
             style = MaterialTheme.typography.bodySmall,
         )
-        Text("On this phone, listen for", style = MaterialTheme.typography.bodyMedium)
+        Text("You speak", style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("English (India)", language == "en-IN") { language = "en-IN"; DictationSettings.language = "en-IN" }
-            Pill("Hindi", language == "hi-IN") { language = "hi-IN"; DictationSettings.language = "hi-IN" }
+            Pill("English", language == "en-IN") { language = "en-IN"; DictationSettings.language = "en-IN" }
+            Pill("Hinglish", language == "hi-IN") { language = "hi-IN"; DictationSettings.language = "hi-IN" }
         }
+        Text(
+            if (language == "hi-IN") "Hindi and English mixed. Hindi words stay as you said them, written in English letters."
+            else "English only. Any Hindi you say may come out translated into English.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         Text("Writing style", style = MaterialTheme.typography.bodyMedium)
         val styles = (if (matchApp) listOf("auto" to "Match the app") else emptyList()) +
             listOf("clean" to "Clean", "formal" to "Formal", "casual" to "Casual")
