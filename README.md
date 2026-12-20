@@ -263,5 +263,7 @@ Code is MIT, the Android and iPhone apps included. The models have their own ter
 python3 docs/diagrams/build.py           # redraws the diagrams, checking every connector
 ```
 
+GitHub runs the same checks on every pull request ([`.github/workflows/checks.yml`](.github/workflows/checks.yml)), without a GPU: the chat tests and pipeline self-checks, the diagrams, both Android flavours with their tests, the demo server's types, and a scan of the whole history for secrets. The iPhone app is built on the Mac for now.
+
 The phone behaviour (chat, player, instant navigation, drafts surviving re-renders) is checked in WebKit with Playwright's iPhone profile; the scripts live outside the repo for now.
 
