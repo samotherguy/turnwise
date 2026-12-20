@@ -1,10 +1,10 @@
 # Dictation endpoint (`POST /api/dictate`)
 
-The iPhone's Turnwise keyboard turns short bursts of speech into finished text and types it into whatever app is open. The aim is text you would have typed yourself: no "um"s, self-corrections applied, punctuation in place, lists where you listed things, and Hindi and English mixed freely.
+The Turnwise keyboard, on iPhone and Android, turns short bursts of speech into finished text and types it into whatever app is open. The aim is text you would have typed yourself: no "um"s, self-corrections applied, punctuation in place, lists where you listed things, and Hindi and English mixed freely.
 
 By default the phone does the work. It uses Apple's recogniser and, on iPhones that have it, Apple's on-device language model for the clean-up. Older phones get a simpler rule-based clean-up. When the person sets "Transcribe on: Server" in Settings, the app sends each burst here first and falls back to the phone if the server doesn't answer in time. The server is the better choice for Hinglish and for the full clean-up.
 
-The app already calls this route. Until the server has it, every request fails and the phone does the work.
+The server implements it in [`dictate.py`](../../dictate.py), and the demo server in [`demo/src/dictation.ts`](../../demo/src/dictation.ts). If the server is away or slow, the phone does the work.
 
 ## Request
 
