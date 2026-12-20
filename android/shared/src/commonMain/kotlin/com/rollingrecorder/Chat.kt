@@ -31,6 +31,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
@@ -150,6 +154,7 @@ fun ChatScreen(
     back: () -> Unit, openNote: (String, Double?) -> Unit, openChat: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
     val polled = rememberPolled("chat:$sid", every = { c -> if (c.answering) 2_000L else null }) { api.chat(sid) }
     val me = rememberPolled("me") { api.me() }
     var model by rememberSaveable { mutableStateOf<String?>(null) }
@@ -229,7 +234,9 @@ fun ChatScreen(
             }
             items(rows, key = { it.key }) { r ->
                 when (r) {
-                    is ChatRow.Msg -> MessageView(chat!!.messages[r.mi]) { k ->
+                    is ChatRow.Msg -> MessageView(chat!!.messages[r.mi], onCopy = { text, what ->
+                        clipboard.setText(AnnotatedString(text)); scope.launch { snackbar.showSnackbar("$what copied") }
+                    }) { k ->
                         val i = rows.indexOfFirst { it is ChatRow.Src && it.mi == r.mi && it.k == k }
                         if (i >= 0) scope.launch {
                             listState.animateScrollToItem(i + header, -200)
@@ -276,11 +283,22 @@ fun ChatScreen(
     }
 }
 
+/** An answer as text for another app: the answer, then what its [1], [2] point to. */
+fun answerText(m: Message): String =
+    if (m.sources.isEmpty()) m.text.trim()
+    else m.text.trim() + "\n\nSources:\n" + m.sources.mapIndexed { i, s -> "[${i + 1}] ${s.title}, ${tsLabel(s.start)}" }.joinToString("\n")
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MessageView(m: Message, onCite: (Int) -> Unit) {
+private fun MessageView(m: Message, onCopy: (String, String) -> Unit, onCite: (Int) -> Unit) {
     when {
+        // Press and hold your question to copy it; answers have a Copy button, as in Claude.
         m.role == "user" -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Surface(shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp), color = Green, modifier = Modifier.widthIn(max = 300.dp)) {
+            Surface(
+                shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp), color = Green,
+                modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp))
+                    .combinedClickable(onClick = {}, onLongClick = { onCopy(m.text, "Question") }, onLongClickLabel = "Copy"),
+            ) {
                 Text(m.text, color = Color.Black, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             }
         }
@@ -296,9 +314,23 @@ private fun MessageView(m: Message, onCite: (Int) -> Unit) {
             }
         }
         m.error != null -> Banner(m.error!!, error = true)
-        else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        else -> Column(
+            Modifier.combinedClickable(onClick = {}, onLongClick = { onCopy(answerText(m), "Answer") }, onLongClickLabel = "Copy"),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             MdText(m.text, onCite)
-            Text(modelLabel(m.model), style = MaterialTheme.typography.labelSmall, color = Mist)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(12.dp)).clickable { onCopy(answerText(m), "Answer") }.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, null, tint = Mist, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy", style = MaterialTheme.typography.labelSmall, color = Mist)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(modelLabel(m.model), style = MaterialTheme.typography.labelSmall, color = Mist)
+            }
         }
     }
 }

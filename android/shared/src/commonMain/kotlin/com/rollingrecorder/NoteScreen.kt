@@ -16,6 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -75,6 +81,14 @@ fun turnLines(s: Segment, mode: String): Pair<String, String?> = when (mode) {
     }
 }
 
+/** Turns as plain text for another app: "Name (0:42): what they said", a blank line between turns. */
+fun transcriptText(n: Note, segs: List<Segment>, mode: String): String =
+    segs.joinToString("\n\n") { s -> "${n.speakerName(s.speaker)} (${tsLabel(s.start)}): ${turnLines(s, mode).first.trim()}" }
+
+/** A file name other apps will take: the title without characters that file systems refuse, then .md */
+fun fileName(title: String): String =
+    title.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), " ").replace(Regex("\\s+"), " ").trim().take(80).ifEmpty { "Turnwise note" } + ".md"
+
 /** The app's one audio player, as the note screen drives it: Android's MediaPlayer or iOS's AVPlayer. */
 interface Playback {
     val noteId: String?
@@ -103,6 +117,8 @@ fun NoteScreen(
     back: () -> Unit, openChats: (String) -> Unit, openNote: (String) -> Unit = {},
     /** Android's on-device notes: send the recording to the box and return the new note's id. Null hides the action. */
     redoOnBox: (suspend (String) -> String)? = null,
+    /** Opens the phone's share sheet with a file: its name and text. Null hides Share. */
+    share: ((String, String) -> Unit)? = null,
 ) {
     val isPhone = isPhoneNote(id)
     val scope = rememberCoroutineScope()
@@ -114,6 +130,8 @@ fun NoteScreen(
     var dialog by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var loadingAudio by remember { mutableStateOf(false) }
+    // Picking turns to copy: null when not picking, else the chosen turn indexes.
+    var picked by remember { mutableStateOf<Set<Int>?>(null) }
     val listState = rememberLazyListState()
     val n = polled.value
 
@@ -154,17 +172,30 @@ fun NoteScreen(
         lastIdx = playingIdx
     }
 
+    fun copy(text: String, what: String) {
+        clipboard.setText(AnnotatedString(text))
+        scope.launch { snackbar.showSnackbar("$what copied") }
+    }
+
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 TopBar(back, "Notes") {
+                    if (n?.status?.state == "done" && share != null) IconButton(onClick = {
+                        scope.launch {
+                            // The whole note as Markdown: title, date, summary, action items and every turn with
+                            // speaker and time. Reads as plain text anywhere and formats in Notes, Docs, Notion, Obsidian.
+                            try { share(fileName(n.title), api.markdown(id)) } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) }
+                        }
+                    }) { Icon(Icons.Rounded.Share, "Share as a file", tint = Color.White) }
                     if (n?.status?.state == "done") IconButton(onClick = { openChats(id) }) { Icon(Icons.AutoMirrored.Rounded.Chat, "Ask about this recording", tint = Color.White) }
                     Box {
                         IconButton(onClick = { menu = true }, enabled = n != null) { Icon(Icons.Rounded.MoreVert, "More actions", tint = Color.White) }
                         DropdownMenu(menu, { menu = false }, containerColor = Raised) {
                             listOf(
                                 "ask" to "Ask about this recording", "rename" to "Rename", "folder" to "Move to folder…",
-                                "copy" to "Copy markdown", "retry" to (if (isPhone) "Re-transcribe on this phone" else "Re-transcribe"),
+                                "transcript" to "Copy transcript", "pick" to "Copy some turns…", "copy" to "Copy markdown", "retry" to (if (isPhone) "Re-transcribe on this phone" else "Re-transcribe"),
                             ).plus(if (isPhone && redoOnBox != null) listOf("box" to "Redo on the box (full quality)") else emptyList()).plus("delete" to "Delete").forEach { (k, l) ->
                                 DropdownMenuItem(
                                     text = { Text(l, color = if (k == "delete") MaterialTheme.colorScheme.error else Color.White) },
@@ -172,6 +203,8 @@ fun NoteScreen(
                                         menu = false
                                         when (k) {
                                             "ask" -> openChats(id)
+                                            "transcript" -> n?.let { copy(transcriptText(it, it.segments, mode), "Transcript") }
+                                            "pick" -> { picked = emptySet(); scope.launch { snackbar.showSnackbar("Tap the turns you want, then Copy") } }
                                             "copy" -> scope.launch {
                                                 try { clipboard.setText(AnnotatedString(api.markdown(id))); snackbar.showSnackbar("Markdown copied") }
                                                 catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) }
@@ -223,12 +256,35 @@ fun NoteScreen(
             }
         }
         if (n != null) itemsIndexed(n.segments, key = { i, _ -> i }) { i, s ->
+            val sel = picked
             Turn(
                 s, n.speakerName(s.speaker), mode, playing = i == playingIdx,
-                onPlay = { play(n, s.start) },
+                picked = sel?.contains(i),
+                onPlay = { if (sel != null) picked = if (i in sel) sel - i else sel + i else play(n, s.start) },
+                onHold = { picked = (sel ?: emptySet()) + i },
                 onRename = { dialog = "spk:${s.speaker}" },
             )
         }
+        // Room for the copy bar, so it never covers the last turn.
+        if (picked != null) item { Spacer(Modifier.height(72.dp)) }
+    }
+    val sel = picked
+    if (n != null && sel != null) Row(
+        Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = padding.calculateBottomPadding())
+            .fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Raised).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (sel.isEmpty()) "Tap turns to pick them" else "${sel.size} picked", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = { picked = null }) { Text("Cancel", color = Mist) }
+        Button(
+            onClick = {
+                copy(transcriptText(n, sel.sorted().map { n.segments[it] }, mode), if (sel.size == 1) "Turn" else "${sel.size} turns")
+                picked = null
+            },
+            enabled = sel.isNotEmpty(),
+            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.Black),
+        ) { Text("Copy", fontWeight = FontWeight.SemiBold) }
+    }
     }
 
     val note = n ?: return
@@ -358,11 +414,20 @@ private fun NoteTransport(n: Note, player: Playback, loading: Boolean, onPlay: (
 }
 
 @Composable
-private fun Turn(s: Segment, who: String, mode: String, playing: Boolean, onPlay: () -> Unit, onRename: () -> Unit) {
-    val bg by animateColorAsState(if (playing) Color(0xFF1B3A28) else Color.Transparent, label = "turn")
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Turn(
+    s: Segment, who: String, mode: String, playing: Boolean, picked: Boolean?,
+    onPlay: () -> Unit, onHold: () -> Unit, onRename: () -> Unit,
+) {
+    // Tap plays (or, while picking turns to copy, picks); press and hold starts picking.
+    val bg by animateColorAsState(
+        when { picked == true -> Color(0xFF23402E); playing && picked == null -> Color(0xFF1B3A28); else -> Color.Transparent }, label = "turn",
+    )
     val (main, sub) = turnLines(s, mode)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg).clickable(onClick = onPlay).padding(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg)
+            .then(if (picked == true) Modifier.border(1.dp, Green, RoundedCornerShape(16.dp)) else Modifier)
+            .combinedClickable(onClick = onPlay, onLongClick = onHold, onLongClickLabel = "Pick turns to copy").padding(12.dp),
     ) {
         VoiceChip(who)
         Spacer(Modifier.width(12.dp))

@@ -214,6 +214,7 @@ fun TurnwiseApp(incoming: MutableState<Intent?>) {
                         openChats = { nav.push(Screen.ChatsS(it)) },
                         openNote = { nid -> nav.push(Screen.NoteS(nid)) },
                         redoOnBox = { nid -> withContext(Dispatchers.IO) { Ingest.redoOnBox(context, nid) } },
+                        share = { name, text -> shareFile(context, name, text) },
                     )
                     is Screen.ChatsS -> ChatsScreen(t.note, AndroidBackend, snackbar, pad, back = nav::pop, openChat = { nav.push(Screen.ChatS(it)) })
                     is Screen.ChatS -> ChatScreen(

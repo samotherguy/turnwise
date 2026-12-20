@@ -144,6 +144,7 @@ fun MainViewController(turnwiseUrl: String, wakerUrl: String): UIViewController 
                                 t.id, t.atSec, server, player, snackbar, pad, back = ::pop,
                                 openChats = { push(Screen.ChatsS(it)) },
                                 openNote = { push(Screen.NoteS(it)) },
+                                share = ::shareFile,
                             )
                             is Screen.ChatsS -> ChatsScreen(t.note, server, snackbar, pad, back = ::pop, openChat = { push(Screen.ChatS(it)) })
                             is Screen.ChatS -> ChatScreen(
