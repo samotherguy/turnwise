@@ -55,6 +55,7 @@ def test_fix_keeps_only_sound_lessons():
         {"kind": "word", "heard": "AGI", "word": "agy", "everywhere": True, "rule": ""},
         {"kind": "word", "heard": "take", "word": "tick", "everywhere": False, "rule": ""},
         {"kind": "word", "heard": "Qwen", "word": "Qwen", "everywhere": True, "rule": ""},   # same word: no swap
+        {"kind": "word", "heard": "limbs", "word": "LLMs", "everywhere": True, "rule": ""},  # a real word: no swap
         {"kind": "rule", "heard": "", "word": "", "everywhere": False, "rule": "Keep 'basically'."},
         {"kind": "rule", "heard": "", "word": "", "everywhere": False, "rule": "Old rule."},  # already saved
         {"kind": "rule", "heard": "", "word": "", "everywhere": False, "rule": " "}]}
@@ -68,7 +69,7 @@ def test_fix_keeps_only_sound_lessons():
     assert out["lessons"] == [{"kind": "word", "heard": "AGI", "word": "agy", "everywhere": True},
                               {"kind": "word", "heard": "take", "word": "tick", "everywhere": False},
                               {"kind": "word", "heard": "Qwen", "word": "Qwen", "everywhere": False},
-                              {"kind": "rule", "rule": "Keep 'basically'."}], out["lessons"]
+                              {"kind": "word", "heard": "limbs", "word": "LLMs", "everywhere": False}], out["lessons"]
     assert "<message>Ask AGI and press the take.</message>" in seen["user"] and "- Old rule." in seen["user"]
     assert dc.fix("", "x") is None and dc.fix("text", "") is None
     answer["text"] = "x" * 999   # an answer far longer than the message is not a fix
@@ -79,6 +80,19 @@ def test_rules_go_before_what_changes():
     import dictate as dc
     r = dc.request("hello", "clean", "message", "Hi", ["Qwen"], ["Keep 'gonna'."])
     assert r.index("Words:") < r.index("Rules:") < r.index("Style:") < r.index("Before:") < r.index("<transcript>")
+
+
+def test_learn_picks_small_swaps_only():
+    import dictate as dc
+    assert dc.edits("I asked the GY about it.", "I asked agy about it.") == [("the GY", "agy")]
+    assert dc.edits("Ping Gwen at 5.", "Ping Qwen at 5!") == [("Gwen", "Qwen")]
+    assert dc.edits("See you at six.", "Totally different message here now.") == []
+    assert dc.edits("Hello there.", "hello there") == []          # only case and punctuation
+    dc.pl.llm_up = lambda t=1: True
+    dc.pl.llm_messages = lambda m, schema, **k: {"lessons": [
+        {"kind": "word", "heard": "Gwen", "word": "Qwen", "everywhere": True, "rule": ""},
+        {"kind": "word", "heard": "invented", "word": "pair", "everywhere": True, "rule": ""}]}  # not one of the edits
+    assert dc.learn("Ping Gwen at 5.", "Ping Qwen at 5.")["lessons"] == [{"kind": "word", "heard": "Gwen", "word": "Qwen", "everywhere": True}]
 
 
 if __name__ == "__main__":

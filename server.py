@@ -224,6 +224,13 @@ def dictate_fix(text: str = Form(...), feedback: str = Form(""), file: UploadFil
     return out
 
 
+@app.post("/api/dictate/learn")
+def dictate_learn(typed: str = Form(...), edited: str = Form(...), words: str = Form("")):
+    """What the keyboard typed and what the box says after you edited it by hand. -> suggested word lessons."""
+    import dictate as dc
+    return dc.learn(typed, edited, _lines(words))
+
+
 def _lines(s):
     return [w.strip() for w in s.splitlines() if w.strip()]
 

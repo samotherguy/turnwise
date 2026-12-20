@@ -5,7 +5,7 @@ Nothing is stored. The GPU belongs to meeting jobs: when one holds it, dictation
 phone transcribes instead. A cold speech model (unloaded after 10 idle minutes, ~20 s to load) answers
 "warming" and loads in the background, so the next burst is fast.
 """
-import io, json, re, threading, time
+import difflib, io, json, re, threading, time
 
 import numpy as np
 import soundfile as sf
@@ -331,6 +331,12 @@ lessons: what to remember for future dictations. Usually none: return [] when th
 Never make a rule out of one message's content, and never a rule that only repeats a word fix."""
 
 
+def swap_everywhere(heard, word, model_says):
+    """A heard form becomes a replace-everywhere fix only if the model says so and it looks like a name or an
+    abbreviation (a capital or a digit): lower-case forms are usually real words ("limbs", "take")."""
+    return bool(model_says) and bool(heard) and heard.lower() != word.lower() and bool(re.search(r"[A-Z0-9]", heard))
+
+
 def fix(text, feedback="", wav=None, lang="en-IN", style="clean", field="text", words=(), rules=()):
     """-> {"text", "feedback", "lessons"}, or None when the LLM box can't do it now. Raises Busy for a cold GPU."""
     t0 = time.time()
@@ -362,7 +368,7 @@ def fix(text, feedback="", wav=None, lang="en-IN", style="clean", field="text", 
     for l in out.get("lessons") or []:
         if l.get("kind") == "word" and l.get("word", "").strip():
             heard, word = l.get("heard", "").strip(), l["word"].strip()
-            item = {"kind": "word", "heard": heard, "word": word, "everywhere": bool(l.get("everywhere")) and bool(heard) and heard.lower() != word.lower()}
+            item = {"kind": "word", "heard": heard, "word": word, "everywhere": swap_everywhere(heard, word, l.get("everywhere"))}
         elif l.get("kind") == "rule" and l.get("rule", "").strip():
             item = {"kind": "rule", "rule": l["rule"].strip()}
         else:
@@ -372,3 +378,55 @@ def fix(text, feedback="", wav=None, lang="en-IN", style="clean", field="text", 
                 and not (item["kind"] == "rule" and item["rule"] in rules):
             seen.add(key); lessons.append(item)
     return {"text": new, "feedback": feedback, "lessons": lessons[:4], "ms": int((time.time() - t0) * 1000)}
+
+
+# ---------- learning from your own edits ----------
+# When you fix a word by hand (switch keyboard, change "GY" to "agy", switch back), the keyboard sends what it
+# typed and what the box says now. Small word swaps are picked out here; the language model then says which were
+# the speech recogniser mishearing a word (worth remembering) and which were you changing your mind (not).
+
+LEARN_SYSTEM = """A dictation keyboard typed some text, and the writer then edited a few words by hand. You get each edit as "typed -> edited". Return JSON {"lessons": [...]}.
+Give a lesson when the edit fixes something the speech recogniser misheard: the edited form sounds like the typed one ("Gwen -> Qwen", "the GY -> agy", "take -> tick", "limbs -> LLMs"), or the edited form is a name, product name, abbreviation or rare term. These are the common case.
+Give no lesson when the writer changed their mind: a different number, date, fact, or a word that sounds nothing like the typed one ("23 -> 30", "Monday -> Tuesday", "good -> great").
+Each lesson: kind "word", heard: the typed form exactly as given, word: the edited form exactly as given, everywhere: true only if the typed form is not a normal word or phrase the writer would ever mean ("Gwen" yes; "take" no, because take is a real word; "the GY" yes), rule: ""."""
+
+LEARN_SCHEMA = {"type": "object", "properties": {"lessons": FIX_SCHEMA["properties"]["lessons"]}, "required": ["lessons"]}
+WORD = re.compile(r"[^\w'-]+")
+
+
+def edits(typed, edited):
+    """-> [(typed words, edited words)] for small swaps of one to three words, ignoring punctuation and case."""
+    a, b = typed.split(), edited.split()
+    norm = lambda w: WORD.sub("", w).lower()
+    sm = difflib.SequenceMatcher(None, [norm(w) for w in a], [norm(w) for w in b], autojunk=False)
+    if not a or not b or sm.ratio() < 0.6:   # mostly rewritten, or not the same text at all
+        return []
+    out = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "replace" and i2 - i1 <= 3 and j2 - j1 <= 3:
+            old = " ".join(WORD.sub(" ", w).strip() for w in a[i1:i2]).strip()
+            new = " ".join(WORD.sub(" ", w).strip() for w in b[j1:j2]).strip()
+            if old and new and old.lower() != new.lower():
+                out.append((old, new))
+    return out[:6]
+
+
+def learn(typed, edited, words=()):
+    """-> {"lessons": [...]}: suggestions from the words you changed by hand. Empty when there is nothing to learn."""
+    pairs = [(o, n) for o, n in edits(typed, edited) if n not in words]
+    if not pairs or not pl.llm_up(1):
+        return {"lessons": [], "edits": len(pairs)}
+    try:
+        out = pl.llm_messages([{"role": "system", "content": LEARN_SYSTEM},
+                               {"role": "user", "content": "\n".join(f"{o} -> {n}" for o, n in pairs)}],
+                              LEARN_SCHEMA,
+                              num_predict=400, timeout=15, wake=False)
+    except Exception:
+        return {"lessons": [], "edits": len(pairs)}
+    allowed = {(o.lower(), n.lower()) for o, n in pairs}
+    lessons = []
+    for l in out.get("lessons") or []:
+        heard, word = (l.get("heard") or "").strip(), (l.get("word") or "").strip()
+        if l.get("kind") == "word" and (heard.lower(), word.lower()) in allowed:
+            lessons.append({"kind": "word", "heard": heard, "word": word, "everywhere": swap_everywhere(heard, word, l.get("everywhere"))})
+    return {"lessons": lessons[:3], "edits": len(pairs)}
