@@ -289,7 +289,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
                     if (typed) {
                         lastInserted = gap + final
                         window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                        note = if (settings.engine == "server" && from == "phone") "Server didn't answer, so the phone wrote this" else ""
+                        note = if (settings.engine == "server" && from == "phone") "Couldn't reach Turnwise AI, so this phone wrote it" else ""
                     } else {
                         // Nowhere to type it (the field closed): keep it on the clipboard rather than lose it.
                         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -598,7 +598,7 @@ private class PhoneRecognizer(
                 Log.i(TAG, "recogniser error $error (on device: $onDevice)")
                 if (done.isEmpty() && latest.isEmpty()) problem = when (error) {
                     SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                        "This phone's speech for $language isn't downloaded yet. Try again in a minute, or use Server"
+                        "This phone's speech for $language isn't downloaded yet. Try again in a minute, or use Turnwise AI"
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> null
                     else -> "The phone's speech recogniser stopped (error $error)"
                 }
@@ -761,15 +761,15 @@ private fun Idle(ime: DictationIme, key: Color, ink: Color, faint: Color) {
 }
 
 /**
- * Which recogniser writes the text: blue for the server, green for this phone, orange when the server didn't
- * answer and the phone stepped in. The same colours and words as the iPhone keyboard.
+ * Which recogniser writes the text: blue for Turnwise AI (the server), green for this phone, orange when
+ * Turnwise couldn't be reached and the phone stepped in. The same colours and words as the iPhone keyboard.
  */
 @Composable
 private fun EngineBadge(engine: String, key: Color, faint: Color, modifier: Modifier = Modifier) {
     val (dot, label) = when (engine) {
-        "server" -> Color(0xFF3378F5) to "Server"
-        "fallback" -> Color(0xFFFF9500) to "On device (server didn't answer)"
-        else -> Green to "On device"
+        "server" -> Color(0xFF3378F5) to "Turnwise AI"
+        "fallback" -> Color(0xFFFF9500) to "On this phone (couldn't reach Turnwise)"
+        else -> Green to "On this phone"
     }
     Row(
         modifier.clip(RoundedCornerShape(50)).background(key.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 5.dp)

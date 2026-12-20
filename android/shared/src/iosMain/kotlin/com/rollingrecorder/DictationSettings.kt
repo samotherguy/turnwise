@@ -58,7 +58,7 @@ fun DictationPanel() = androidx.compose.foundation.layout.Column(
     DictationSettings, sessions = true, snippets = true,
     setup = "To use it: Settings › General › Keyboard › Keyboards › Add New Keyboard › Turnwise, then turn on Allow Full Access " +
         "so the keyboard can talk to this app.",
-    noSmart = " This phone can't run Apple's language model, so here only the basic clean-up applies; the Server setting does all of it.",
+    noSmart = " This phone can't run Apple's language model, so here only the basic clean-up applies; Turnwise AI does all of it.",
     )
     RecentDictations(DictationSettings)
 }

@@ -202,7 +202,7 @@ final class KeyboardModel: ObservableObject {
                 undoText = gap + s.text
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 // Say where it came from only when it isn't the usual place.
-                note = s.detail.contains("unavailable") ? "Server didn't answer, so this phone transcribed it" : ""
+                note = s.detail.contains("unavailable") ? "Couldn't reach Turnwise AI, so this phone wrote it" : ""
             }
             lastInserted = max(lastInserted, s.id)
             phase = .idle
@@ -389,8 +389,8 @@ struct KeyboardView: View {
     }
 }
 
-/// Which recogniser writes the text: blue for the server, green for this phone, orange when the server
-/// didn't answer and this phone stepped in. The same colours and words as the Android keyboard.
+/// Which recogniser writes the text: blue for Turnwise AI (the server), green for this phone, orange when
+/// Turnwise couldn't be reached and this phone stepped in. The same colours and words as the Android keyboard.
 struct EngineBadge: View {
     let engine: String
 
@@ -404,9 +404,9 @@ struct EngineBadge: View {
 
     static func label(_ e: String) -> String {
         switch e {
-        case "server": return "Server"
-        case "fallback": return "On device (server didn't answer)"
-        default: return "On device"
+        case "server": return "Turnwise AI"
+        case "fallback": return "On this phone (couldn't reach Turnwise)"
+        default: return "On this phone"
         }
     }
 

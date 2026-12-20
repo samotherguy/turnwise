@@ -54,11 +54,11 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
         SectionTitle("Dictation keyboard")
         Text("Transcribe on", style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("This phone", engine == "device") { engine = "device"; DictationSettings.engine = "device" }
-            Pill("Server", engine == "server") { engine = "server"; DictationSettings.engine = "server" }
+            Pill("On this phone", engine == "device") { engine = "device"; DictationSettings.engine = "device" }
+            Pill("Turnwise AI", engine == "server") { engine = "server"; DictationSettings.engine = "server" }
         }
         Text(
-            if (engine == "server") "Your Turnwise server first, which handles Hinglish best. If it can't be reached in a few seconds, " +
+            if (engine == "server") "Turnwise AI first, which handles Hinglish best. If it can't be reached in a few seconds, " +
                 "this phone transcribes instead."
             else "Works offline and is instant. Best for plain English; mixed Hindi and English is less accurate.",
             style = MaterialTheme.typography.bodySmall,

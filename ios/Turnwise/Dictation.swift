@@ -177,8 +177,8 @@ final class DictationService {
         state.phase = text.isEmpty ? .error : .done
         if text.isEmpty {
             let missing = SpeechModel.missing
-            state.detail = missing && used.hasPrefix("this phone (") ? "Server didn't answer, and this phone's speech model isn't available"
-                : missing ? "This phone's speech model isn't available. Try the Server setting"
+            state.detail = missing && used.hasPrefix("this phone (") ? "Couldn't reach Turnwise AI, and this phone's speech model isn't available"
+                : missing ? "This phone's speech model isn't available. Try Turnwise AI in Settings"
                 : "Didn't catch that"
         } else {
             state.detail = "Transcribed on \(used)"
