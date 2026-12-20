@@ -44,6 +44,7 @@ final class DictationService {
         DictationShared.observe(DictationShared.cancelNote) { [weak self] in self?.cancelUtterance() }
         DictationShared.observe(DictationShared.endNote) { [weak self] in self?.endSession() }
         DictationShared.observe(DictationShared.lessonNote) { Self.saveLessons() }
+        DictationShared.observe(DictationShared.learnNote) { [weak self] in Task { await self?.learn() } }
         Self.saveLessons()
         // Settings says whether the smart clean-up can run on this phone.
         var smart = false
@@ -277,6 +278,28 @@ final class DictationService {
                       everywhere: $0["everywhere"] as? Bool ?? false, rule: $0["rule"] as? String ?? "")
         }
         return (fixed, lessons)
+    }
+
+    /// The keyboard saw you change some of its words by hand: which were words it misheard?
+    private func learn() async {
+        guard let (typed, edited) = DictationShared.takeLearn(), DictationSettings.shared.engine == "server",
+              !Self.serverURL.isEmpty, let url = URL(string: Self.serverURL + "/api/dictate/learn") else { return }
+        var form = URLComponents()
+        form.queryItems = [URLQueryItem(name: "typed", value: typed), URLQueryItem(name: "edited", value: edited),
+                           URLQueryItem(name: "words", value: DictationCleanup.shared.targets(words: Self.words).joined(separator: "\n"))]
+        var req = URLRequest(url: url, timeoutInterval: 15)
+        req.httpMethod = "POST"
+        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        req.httpBody = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
+        guard let (data, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        let lessons = (json["lessons"] as? [[String: Any]] ?? []).map {
+            FixLesson(kind: $0["kind"] as? String ?? "", heard: $0["heard"] as? String ?? "", word: $0["word"] as? String ?? "",
+                      everywhere: $0["everywhere"] as? Bool ?? false, rule: $0["rule"] as? String ?? "")
+        }
+        state.suggested = lessons
+        state.suggestId = (state.suggestId ?? 0) + 1
+        DictationShared.write(state)
     }
 
     /// The lessons you tapped Save on in the keyboard, added to the word list or your rules.

@@ -32,7 +32,7 @@ final class KeyboardViewController: UIInputViewController {
         model.showsGlobe = needsInputModeSwitchKey
         model.fullAccess = hasFullAccess
         model.undoText = ""
-        model.newField()
+        model.appeared()
         model.refresh(insert: false)
     }
 
@@ -98,9 +98,16 @@ final class KeyboardModel: ObservableObject {
     private var lastInserted = DictationShared.read().id
     /// The last dictation as typed, so Undo can take it out again; cleared once you type or talk again.
     @Published var undoText = ""
-    /// What it typed into this box since it was empty, for Fix; `canFix` shows the button.
+    /// What it last typed, to learn from words you change by hand, and the text from before a fix, for Undo fix.
     private var memory = FixMemory()
+    /// Fix is offered whenever the box has text.
     @Published var canFix = false
+    @Published var canUndoFix = false
+    /// A fix that couldn't be typed in, kept for the Paste button.
+    @Published var pasteText: String?
+    /// The text a Fix in progress will replace (the cursor is at its end).
+    private var fixRegion = ""
+    private var lastSuggested = DictationShared.read().suggestId ?? 0
     /// Listening to what went wrong, not to a new dictation.
     @Published var fixing = false
     /// What the last Fix suggested remembering; each is kept only if you tap it.
@@ -113,18 +120,69 @@ final class KeyboardModel: ObservableObject {
     private var poll: Timer?
     private let tick = UIImpactFeedbackGenerator(style: .light)
 
-    /// The keyboard came up in a (possibly new) box: a new message.
-    func newField() {
-        memory.clear(); canFix = false; lessons = []; fixing = false
+    /// The keyboard came up, maybe after you edited some of its words in another keyboard.
+    func appeared() {
+        fixing = false
+        refreshFix()
+        guard let proxy = controller?.textDocumentProxy else { return }
+        let box = (proxy.documentContextBeforeInput ?? "") + (proxy.documentContextAfterInput ?? "")
+        guard let typed = memory.edited(box: box) else { return }
+        memory.settled(box.trimmingCharacters(in: .whitespacesAndNewlines))
+        // The app asks the server which of your changes were words it misheard; the answer comes back in the state.
+        DictationShared.requestLearn(typed: typed, edited: box.trimmingCharacters(in: .whitespacesAndNewlines))
+        startPolling()
     }
 
-    /// Fix: say what went wrong with the message it typed in this box (all of it, not just the last part).
+    /// Whether the box has text, so Fix makes sense.
+    func refreshFix() {
+        let p = controller?.textDocumentProxy
+        canFix = !((p?.documentContextBeforeInput ?? "") + (p?.documentContextAfterInput ?? "")).isEmpty
+    }
+
+    /// Fix: say what went wrong with what is in the box now, your own edits included.
     func fix() {
-        guard phase == .idle, memory.usable() else { canFix = false; return }
-        lessons = []
-        fixing = true
-        talk()
-        if phase != .listening { fixing = false }
+        guard phase == .idle, let proxy = controller?.textDocumentProxy else { return }
+        tick.impactOccurred()
+        lessons = []; pasteText = nil
+        Task { @MainActor in
+            // The whole box (the cursor ends up at its end), or, if iOS won't show it, what is before the cursor.
+            let all = await BoxReader.readAll(proxy) ?? (proxy.documentContextBeforeInput ?? "")
+            let (b, _) = FixRegion.pick(before: all, after: "")
+            fixRegion = String(all.suffix(b))
+            guard !fixRegion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { canFix = false; return }
+            fixing = true
+            talk()
+            if phase != .listening { fixing = false }
+        }
+    }
+
+    /// Puts back the text from before the last fix.
+    func undoFix() {
+        tick.impactOccurred()
+        guard let proxy = controller?.textDocumentProxy, let u = memory.undo else { return }
+        if Self.endsWith(proxy, u.fixed) {
+            for _ in u.fixed { proxy.deleteBackward() }
+            proxy.insertText(u.original)
+            memory.settled(u.original.trimmingCharacters(in: .whitespacesAndNewlines))
+            note = ""
+        } else {
+            note = "The text has changed since, so it can't be undone here."
+        }
+        memory.undo = nil; canUndoFix = false; lessons = []
+    }
+
+    /// Types the fix that couldn't be swapped in, where the cursor is now.
+    func paste() {
+        tick.impactOccurred()
+        if let t = pasteText { controller?.textDocumentProxy.insertText(t) }
+        pasteText = nil; note = ""
+    }
+
+    /// Whether the text right before the cursor is `text`, as far as iOS lets a keyboard see.
+    private static func endsWith(_ proxy: UITextDocumentProxy, _ text: String) -> Bool {
+        let before = proxy.documentContextBeforeInput ?? ""
+        guard !before.isEmpty, (proxy.documentContextAfterInput ?? "").isEmpty || text.count <= before.count else { return false }
+        return before.count >= text.count ? before.hasSuffix(text) : text.hasSuffix(before)
     }
 
     /// Keeps what the last Fix suggested; the app adds it to its settings.
@@ -198,7 +256,7 @@ final class KeyboardModel: ObservableObject {
             }
         }
         return FieldContext(before: String((proxy.documentContextBeforeInput ?? "").suffix(400)), field: field,
-                            fix: fixing ? memory.message : nil)
+                            fix: fixing ? fixRegion.trimmingCharacters(in: .whitespacesAndNewlines) : nil)
     }
 
     private func openApp() {
@@ -241,7 +299,7 @@ final class KeyboardModel: ObservableObject {
                     proxy.insertText(gap + s.text)
                     undoText = gap + s.text
                     memory.add(gap + s.text, before: before)
-                    canFix = true; lessons = []
+                    canFix = true; canUndoFix = false; pasteText = nil; lessons = []
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                     // Say where it came from only when it isn't the usual place.
                     note = s.detail.contains("unavailable") ? "Couldn't reach Turnwise AI, so this phone wrote it" : ""
@@ -250,6 +308,7 @@ final class KeyboardModel: ObservableObject {
             lastInserted = max(lastInserted, s.id)
             fixing = false
             phase = .idle
+            suggestions(s)
         case .error:
             if phase != .idle || insert { note = s.detail }
             fixing = false
@@ -260,22 +319,39 @@ final class KeyboardModel: ObservableObject {
             phase = .working
         case .idle:
             if phase == .working || phase == .listening { phase = .idle }
+            suggestions(s)
         }
     }
 
-    /// Swaps the corrected message in for what it typed, if that is all still right before the cursor;
-    /// otherwise (you edited it, or iOS shows the keyboard too little of a long message) copies it instead.
+    /// What the server suggested remembering from words you changed by hand.
+    private func suggestions(_ s: DictationShared.State) {
+        guard let id = s.suggestId, id > lastSuggested else { return }
+        lastSuggested = id
+        if let l = s.suggested, !l.isEmpty, phase == .idle {
+            lessons = l
+            note = "You changed a word it misheard. Remember it?"
+        }
+    }
+
+    /// Swaps the corrected text in for what Fix read, if it is still right before the cursor; otherwise keeps it
+    /// for the Paste button (and the clipboard).
     private func applyFix(_ s: DictationShared.State, proxy: UITextDocumentProxy, before: String) {
-        if memory.intact(before: before) {
-            let replacement = memory.replacement(s.text)
-            for _ in memory.typed { proxy.deleteBackward() }
+        let original = fixRegion
+        let replacement = FixRegion.fit(original, s.text)
+        if !original.isEmpty, Self.endsWith(proxy, original) {
+            for _ in original { proxy.deleteBackward() }
             proxy.insertText(replacement)
-            memory.replaced(replacement)
+            memory.settled(replacement.trimmingCharacters(in: .whitespacesAndNewlines))
+            memory.undo = (original, replacement)
+            canUndoFix = true
             note = "Fixed"
         } else {
-            UIPasteboard.general.string = s.text
-            note = "Couldn't swap it in here, so the fixed version is copied. Paste it where you like."
+            let fixed = s.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            UIPasteboard.general.string = fixed
+            pasteText = fixed
+            note = "Couldn't swap it in here. Clear the box, then tap Paste."
         }
+        fixRegion = ""
         undoText = ""
         lessons = s.lessons ?? []
         UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -289,7 +365,7 @@ final class KeyboardModel: ObservableObject {
             for _ in undoText { proxy.deleteBackward() }
         }
         undoText = ""; note = ""
-        memory.dropLast(); canFix = memory.pieces > 0; lessons = []
+        memory.clear(); lessons = []; refreshFix()
     }
 
     func type(_ text: String) {
@@ -302,6 +378,7 @@ final class KeyboardModel: ObservableObject {
         undoText = ""
         tick.impactOccurred(intensity: 0.5)
         controller?.textDocumentProxy.deleteBackward()
+        refreshFix()
     }
 }
 
@@ -369,14 +446,28 @@ struct KeyboardView: View {
                 }
                 .font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                if model.canFix {
+                if model.canUndoFix {
+                    Button(action: model.undoFix) {
+                        Text("Undo fix").font(.footnote.weight(.semibold)).foregroundStyle(.primary)
+                            .padding(.horizontal, 14).padding(.vertical, 6)
+                            .background(Color(.systemBackground), in: Capsule())
+                    }
+                    .buttonStyle(.plain).padding(.top, 6)
+                } else if model.pasteText != nil {
+                    Button(action: model.paste) {
+                        Text("Paste").font(.footnote.weight(.semibold)).foregroundStyle(.primary)
+                            .padding(.horizontal, 14).padding(.vertical, 6)
+                            .background(Color(.systemBackground), in: Capsule())
+                    }
+                    .buttonStyle(.plain).padding(.top, 6)
+                } else if model.canFix {
                     // Say what it got wrong in this message; it corrects all of it and can learn from it.
                     Button(action: model.fix) {
                         Text("Fix").font(.footnote.weight(.semibold)).foregroundStyle(.primary)
                             .padding(.horizontal, 14).padding(.vertical, 6)
                             .background(Color(.systemBackground), in: Capsule())
                     }
-                    .buttonStyle(.plain).accessibilityLabel("Fix what it typed").padding(.top, 6)
+                    .buttonStyle(.plain).accessibilityLabel("Fix the text in this box").padding(.top, 6)
                 }
                 RoundKey(label: "Delete", repeats: true, action: model.deleteBackward) { Image(systemName: "delete.left") }
                 RoundKey(label: "Return", action: { model.type("\n") }) { Image(systemName: "return") }

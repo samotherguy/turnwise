@@ -2,8 +2,7 @@ package com.rollingrecorder
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import kotlin.test.assertNull
 
 class DictationFixTest {
     private class Prefs : DictationPrefs {
@@ -12,33 +11,34 @@ class DictationFixTest {
         override var sessionMinutes = 0; override val smartOnPhone = false
     }
 
-    @Test fun severalDictationsMakeOneMessage() {
-        val m = FixMemory()
-        m.add("Can it support", "", 0)
-        m.add(" up to 23 people?", "Can it support", 1000)
-        assertEquals("Can it support up to 23 people?", m.message)
-        assertTrue(m.intact("Hi. Can it support up to 23 people?"))
-        assertEquals("Can it support up to 2 or 3 people?", m.replacement("Can it support up to 2 or 3 people?"))
+    @Test fun aShortBoxIsFixedWhole() {
+        assertEquals(10 to 4, FixRegion.pick("Hello GY. ", "Bye."))
     }
 
-    @Test fun aNewMessageStartsAfterSendingEditingOrAWhile() {
-        val m = FixMemory()
-        m.add("First.", "", 0)
-        m.add("Second.", "", 1000)                        // the box was emptied: sent
-        assertEquals("Second.", m.message)
-        m.add(" Third.", "Second. typed by hand", 2000)   // you typed in between
-        assertEquals("Third.", m.message)
-        m.add(" Fourth.", " Third.", 2000 + FixMemory.IDLE_MS + 1)
-        assertEquals("Fourth.", m.message)
-        assertFalse(m.usable(2000 + 2 * FixMemory.IDLE_MS + 2))
+    @Test fun aLongBoxIsFixedAParagraphAtATime() {
+        val before = "x".repeat(4000) + "\nThe paragraph I am in, with GY"
+        val after = " in it.\n" + "y".repeat(4000)
+        val (b, a) = FixRegion.pick(before, after)
+        assertEquals("The paragraph I am in, with GY in it.", before.takeLast(b) + after.take(a))
     }
 
-    @Test fun keepsTheSpaceInFrontWhenSwapping() {
+    @Test fun theFixFitsBackWithItsSpaces() {
+        assertEquals(" Fixed text.\n", FixRegion.fit(" fixd text\n", "Fixed text."))
+        assertEquals("Fixed.", FixRegion.fit("fixd", "  Fixed.  "))
+    }
+
+    @Test fun learnsOnlyWhenYouChangedWhatItTyped() {
         val m = FixMemory()
-        m.add(" said Gwen", "I", 0)
-        assertEquals(" said Qwen", m.replacement("said Qwen"))
-        assertFalse(m.intact("I said Gwen but edited"))
-        m.dropLast(); assertEquals(0, m.pieces)
+        m.add("Ping Gwen", "", 0)
+        m.add(" tomorrow.", "Ping Gwen", 1000)
+        assertEquals("Ping Gwen tomorrow.", m.typed)
+        assertNull(m.edited("Hi. Ping Gwen tomorrow.", 2000))          // still there word for word
+        assertEquals("Ping Gwen tomorrow.", m.edited("Ping Qwen tomorrow.", 2000))
+        m.settled("Ping Qwen tomorrow.", 3000)
+        assertNull(m.edited("Ping Qwen tomorrow.", 4000))             // asked once, not again
+        m.add("New.", "", 5000)                                         // a new message after sending
+        assertEquals("New.", m.typed)
+        assertNull(m.edited("Changed.", 5000 + FixMemory.IDLE_MS + 1))  // too long ago
     }
 
     @Test fun lessonsSaveOnceAndOnlySafeSwaps() {

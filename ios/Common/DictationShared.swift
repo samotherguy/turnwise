@@ -15,6 +15,8 @@ enum DictationShared {
     static let endNote = "com.rollingrecorder.turnwise.dictate.end"
     /// The keyboard saved a lesson from a Fix: the app adds it to its word list or rules.
     static let lessonNote = "com.rollingrecorder.turnwise.dictate.lesson"
+    /// The keyboard saw you change some of its words by hand: the app asks the server what to learn.
+    static let learnNote = "com.rollingrecorder.turnwise.dictate.learn"
     static let openURL = URL(string: "turnwise://dictate")!
 
     enum Phase: String, Codable { case idle, listening, working, done, error }
@@ -35,6 +37,9 @@ enum DictationShared {
         var fixOf: String?
         /// What the Fix suggested remembering.
         var lessons: [FixLesson]?
+        /// Suggestions from words you changed by hand, and a number that goes up with each answer.
+        var suggested: [FixLesson]?
+        var suggestId: Int?
 
         /// A session is live while its time hasn't run out and the app keeps writing its heartbeat.
         var alive: Bool { aliveUntil > Date().timeIntervalSince1970 && DictationShared.age() < 12 }
@@ -92,6 +97,24 @@ enum DictationShared {
         guard let f = lessonsFile, let d = try? Data(contentsOf: f), let all = try? JSONDecoder().decode([FixLesson].self, from: d) else { return [] }
         if remove { try? FileManager.default.removeItem(at: f) }
         return all
+    }
+
+    private static var learnFile: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("dictation-learn.json")
+    }
+
+    static func requestLearn(typed: String, edited: String) {
+        guard let f = learnFile, let d = try? JSONEncoder().encode(["typed": typed, "edited": edited]) else { return }
+        try? d.write(to: f, options: .atomic)
+        post(learnNote)
+    }
+
+    /// In the app: the keyboard's request, removed so it is answered once.
+    static func takeLearn() -> (typed: String, edited: String)? {
+        guard let f = learnFile, let d = try? Data(contentsOf: f), let j = try? JSONDecoder().decode([String: String].self, from: d),
+              let t = j["typed"], let e = j["edited"] else { return nil }
+        try? FileManager.default.removeItem(at: f)
+        return (t, e)
     }
 
     private static var liveFile: URL? {
