@@ -77,3 +77,17 @@ After the keyboard types, a Fix button stays up. Tap it and say what went wrong 
 - `rules` ("How you like your text" in Settings, one per line) go with every dictation, after the word list and before the style, field and text, so the LLM box can reuse what it read for the request before.
 
 Nothing about the message or the feedback is stored on the server.
+
+### What Fix works on, and learning from your own edits
+
+Fix works on what is in the box when you tap it, your own edits included: the whole box when it is short, the
+paragraph you are in when it is long. The corrected text replaces it in place, and **Undo fix** puts the old text
+back. If an app won't take the swap, the fix goes to the clipboard and a **Paste** button types it. On iPhone a
+keyboard sees only some text around the cursor, so the keyboard moves the cursor to the end of the box and reads
+back a piece at a time; if iOS won't show the whole box, Fix covers what is before the cursor.
+
+`POST /api/dictate/learn` (form: `typed`, `edited`, `words`) is called when the keyboard comes back to a box where
+you changed some of its words by hand. Swaps of one to three words are picked out on the server, then the language
+model reads the whole message and says which were misheard words ("Gwen" → "Qwen") and which were you changing
+your mind ("23" → "30"). Misheard ones come back as Save buttons, as with Fix. A heard form is swapped everywhere
+only if it looks like a name or abbreviation, so real words such as "limbs" are never replaced.
