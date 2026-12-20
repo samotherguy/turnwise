@@ -4,7 +4,7 @@
 
 import { NOTES, DemoNote, summaryOf, fullOf, markdown, label } from "./notes"
 import { Budget, OverBudget, sttCost, llmCost, tokens, RATES } from "./budget"
-import { SYSTEM, request, plausible } from "./dictation"
+import { SYSTEM, request, plausible, latinise } from "./dictation"
 import { PAGES } from "./pages"
 
 export interface Env { AI: Ai; DB: D1Database; STT_MODEL: string; LLM_MODEL: string; DAY_BUDGET: string; DEVICE_BUDGET: string }
@@ -158,14 +158,17 @@ async function transcribe(c: Ctx, audio: Uint8Array, opts: { language?: string; 
     audio: base64(audio), ...(opts.language ? { language: opts.language } : {}), ...(opts.prompt ? { initial_prompt: opts.prompt } : {}), vad_filter: true,
   })
   await c.budget.charge(sttCost(out?.transcription_info?.duration ?? secs))
-  return { text: String(out?.text ?? "").trim(), segments: (out?.segments ?? []) as { start: number; end: number; text: string }[], duration: out?.transcription_info?.duration ?? secs }
+  // Whisper writes Hindi in Devanagari; Turnwise shows Hinglish in Latin letters, as people type it.
+  return { text: latinise(String(out?.text ?? "").trim()), segments: ((out?.segments ?? []) as { start: number; end: number; text: string }[]).map(s => ({ ...s, text: latinise(s.text) })), duration: out?.transcription_info?.duration ?? secs }
 }
 
 async function llm(c: Ctx, system: string, user: string, maxOut: number) {
   const cost = llmCost(system + user, maxOut)
   await c.budget.check(cost)
   const out: any = await c.env.AI.run(c.env.LLM_MODEL as any, { messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: maxOut, temperature: 0.2 })
-  const text = String(out?.response ?? "").trim()
+  // JSON-looking answers come back already parsed.
+  const r = out?.response
+  const text = (typeof r === "string" ? r : r == null ? "" : JSON.stringify(r)).trim()
   const used = out?.usage ? out.usage.prompt_tokens * RATES.llmIn + out.usage.completion_tokens * RATES.llmOut : llmCost(system + user, tokens(text))
   await c.budget.charge(used)
   return text
@@ -193,8 +196,10 @@ async function dictate(c: Ctx) {
     const reply = await llm(c, SYSTEM, request(raw, style, field, before, vocab), Math.min(800, tokens(raw) * 2 + 60))
     const cleaned = (() => { try { return String(JSON.parse(reply.match(/\{[\s\S]*\}/)?.[0] ?? "").text ?? "") } catch { return reply } })().trim()
     if (cleaned && plausible(cleaned, raw)) text = cleaned
+    else console.log("clean-up refused", JSON.stringify({ reply: reply.slice(0, 300) }))
   } catch (e) {
     if (e instanceof OverBudget) throw e // the speech was already paid for; say so rather than typing it raw
+    console.error("clean-up failed", e)
   }
   return { text, raw, cleaned: text !== raw, ms: Date.now() - t0, asr_ms: t1 - t0, llm_ms: Date.now() - t1 }
 }

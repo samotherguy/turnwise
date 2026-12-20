@@ -50,3 +50,45 @@ export function plausible(cleaned: string, raw: string) {
   const got = words(cleaned)
   return said.filter(w => got.has(w)).length / said.length >= 0.6 && cleaned.length < raw.length * 2 + 40
 }
+
+// ---------- Devanagari → Hinglish (Latin letters) ----------
+// Whisper writes Hindi in Devanagari; people dictating Hinglish expect it the way they'd type it.
+// A plain letter map with the usual dropped "a": at the end of a word, and between a vowel and a consonant
+// that has its own vowel (कितना → kitna, देखो → dekho).
+
+const V: Record<string, string> = { "अ": "a", "आ": "aa", "इ": "i", "ई": "ee", "उ": "u", "ऊ": "oo", "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऑ": "o" }
+const M: Record<string, string> = { "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o" }
+const C: Record<string, string> = {
+  "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n", "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n",
+  "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n", "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+  "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m", "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh",
+  "ष": "sh", "स": "s", "ह": "h", "क़": "q", "ख़": "kh", "ग़": "g", "ज़": "z", "ड़": "d", "ढ़": "dh", "फ़": "f",
+}
+const NUKTA = "़", VIRAMA = "्", MARKS: Record<string, string> = { "ं": "n", "ँ": "n", "ः": "h" }
+
+function word(w: string) {
+  const chars = [...w.normalize("NFC")]
+  // Units: [latin, kind] where kind is "c" (consonant with an open inherent a), "v" (vowel) or "x".
+  const u: { s: string; k: "c" | "v" | "x" }[] = []
+  for (let i = 0; i < chars.length; i++) {
+    let ch = chars[i]
+    if (chars[i + 1] === NUKTA) { ch += NUKTA; i++ }
+    if (C[ch] !== undefined) {
+      const next = chars[i + 1]
+      if (next === VIRAMA) { u.push({ s: C[ch], k: "x" }); i++ }
+      else if (next && M[next] !== undefined) { u.push({ s: C[ch], k: "x" }, { s: M[next], k: "v" }); i++ }
+      else u.push({ s: C[ch], k: "c" })
+    } else if (V[ch] !== undefined) u.push({ s: V[ch], k: "v" })
+    else if (MARKS[ch] !== undefined) u.push({ s: MARKS[ch], k: "x" })
+    else u.push({ s: ch, k: "x" })
+  }
+  return u.map((x, i) => {
+    if (x.k !== "c") return x.s
+    const last = !u.slice(i + 1).some(y => y.k !== "x" || /\p{L}/u.test(y.s))
+    const prevVowel = i > 0 && (u[i - 1].k === "v" || u[i - 1].k === "c")
+    const nextOpen = u[i + 1] && (u[i + 1].k === "c" || (u[i + 1].k === "x" && u[i + 2]?.k === "v"))
+    return x.s + (last && i > 0 ? "" : prevVowel && nextOpen && !last && i + 2 < u.length ? "" : "a")
+  }).join("")
+}
+
+export const latinise = (s: string) => s.replace(/[\u0900-\u097F]+/g, w => word(w))

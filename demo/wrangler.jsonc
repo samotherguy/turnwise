@@ -10,7 +10,7 @@
   "ai": { "binding": "AI" },
   "d1_databases": [
     // database_id comes from `wrangler d1 create turnwise-demo`; it is not a secret.
-    { "binding": "DB", "database_name": "turnwise-demo", "database_id": "00000000-0000-0000-0000-000000000000" }
+    { "binding": "DB", "database_name": "turnwise-demo", "database_id": "a6d70f18-abd1-48fd-95cd-b11a514cc418" }
   ],
   "vars": {
     "STT_MODEL": "@cf/openai/whisper-large-v3-turbo",
