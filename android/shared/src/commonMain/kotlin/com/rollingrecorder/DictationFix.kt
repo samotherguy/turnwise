@@ -3,47 +3,59 @@ package com.rollingrecorder
 /**
  * The keyboard's Fix button, shared by both phones (docs/specs/dictation-endpoint.md, "Fixing what it typed").
  *
- * [FixMemory] keeps what the keyboard typed into the box it is in since that box was empty: several dictations
- * (talk, ✓, talk, ✓) make one message, and feedback is about all of it. The server corrects the message and may
- * suggest [Lesson]s; a lesson is kept only when you tap Save, so one bad fix never changes later dictations.
+ * Fix works on what is in the box now, your own edits included, not on a memory of what the keyboard typed:
+ * the Turnwise keyboard has no letter keys, so editing by hand means switching keyboards and back. The whole box
+ * is fixed when it is short, the paragraph you are in when it is long ([FixRegion]). [FixMemory] keeps what the
+ * keyboard typed only to learn from the words you changed by hand, and the text from before a fix for Undo fix.
+ * A suggested [Lesson] is kept only when you tap Save, so one bad fix never changes later dictations.
  */
-class FixMemory {
-    private val parts = ArrayList<String>()
-    private var lastAt = 0L
+object FixRegion {
+    /** The longest text one Fix covers; longer boxes are fixed a paragraph at a time. */
+    const val MAX = 3000
 
-    /** Everything it typed, as typed (with any space it put in front). */
-    val typed: String get() = parts.joinToString("")
-    /** The message to correct. */
-    val message: String get() = typed.trim()
-    val pieces: Int get() = parts.size
-
-    /** After typing [text] into a box whose text before the cursor was [before]. */
-    fun add(text: String, before: String, now: Long) {
-        // A new message if the box was emptied (sent), you typed or moved elsewhere, or it has been a while.
-        if (parts.isNotEmpty() && (now - lastAt > IDLE_MS || !before.endsWith(typed))) parts.clear()
-        parts += text
-        lastAt = now
+    /** -> how many characters before and after the cursor Fix covers, given the text there. */
+    fun pick(before: String, after: String): Pair<Int, Int> {
+        if (before.length + after.length <= MAX) return before.length to after.length
+        val start = before.lastIndexOf('\n').let { if (it < 0) 0 else it + 1 }
+        val end = after.indexOf('\n').let { if (it < 0) after.length else it }
+        val b = minOf(before.length - start, MAX / 2)
+        return b to minOf(end, MAX - b)
     }
 
-    /** After the Fix swapped [text] in for what it typed. */
-    fun replaced(text: String, now: Long) { parts.clear(); parts += text; lastAt = now }
+    /** [fixed] with the spaces and line breaks [original] had at either end, so it fits back where it was. */
+    fun fit(original: String, fixed: String): String {
+        val lead = original.takeWhile { it.isWhitespace() }
+        val trail = original.takeLastWhile { it.isWhitespace() }
+        return lead + fixed.trim() + if (original.isBlank()) "" else trail
+    }
+}
 
-    fun clear() { parts.clear() }
+class FixMemory {
+    /** What the keyboard last typed or fixed, as it should read, to compare with the box when you come back. */
+    var typed: String = ""
+        private set
+    private var lastAt = 0L
+    /** The text from before the last fix, and what the fix typed, for Undo fix. */
+    var undo: Pair<String, String>? = null
 
-    /** After Undo took the last dictation back out. */
-    fun dropLast() { if (parts.isNotEmpty()) parts.removeAt(parts.size - 1) }
+    /** After typing [text]; [boxBefore] is what was before the cursor, to tell whether this continues it. */
+    fun add(text: String, boxBefore: String, now: Long) {
+        typed = if (typed.isNotEmpty() && now - lastAt < IDLE_MS && boxBefore.endsWith(typed)) typed + text else text
+        lastAt = now
+        undo = null
+    }
 
-    /** Whether there is a message to fix now. */
-    fun usable(now: Long): Boolean = parts.isNotEmpty() && now - lastAt < IDLE_MS
+    /** After a fix (or after learning from your edits): this is how the text reads now. */
+    fun settled(text: String, now: Long) { typed = text; lastAt = now }
 
-    /** Whether what it typed is still all there, right before the cursor, so it can be swapped out safely. */
-    fun intact(before: String): Boolean = parts.isNotEmpty() && before.endsWith(typed)
+    fun clear() { typed = ""; undo = null }
 
-    /** The text to type in place of [typed]: the fixed message, with the same space in front. */
-    fun replacement(fixed: String): String = typed.takeWhile { it == ' ' || it == '\n' } + fixed.trim()
+    /** What to learn from: what it typed, if the box no longer has it word for word. Null when there is nothing. */
+    fun edited(box: String, now: Long): String? =
+        typed.trim().takeIf { it.isNotEmpty() && now - lastAt < IDLE_MS && box.isNotBlank() && !box.contains(it) }
 
     companion object {
-        const val IDLE_MS = 10 * 60 * 1000L
+        const val IDLE_MS = 30 * 60 * 1000L
     }
 }
 

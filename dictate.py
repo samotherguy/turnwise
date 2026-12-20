@@ -385,7 +385,7 @@ def fix(text, feedback="", wav=None, lang="en-IN", style="clean", field="text", 
 # typed and what the box says now. Small word swaps are picked out here; the language model then says which were
 # the speech recogniser mishearing a word (worth remembering) and which were you changing your mind (not).
 
-LEARN_SYSTEM = """A dictation keyboard typed some text, and the writer then edited a few words by hand. You get each edit as "typed -> edited". Return JSON {"lessons": [...]}.
+LEARN_SYSTEM = """A dictation keyboard typed some text, and the writer then edited a few words by hand. You get the message as typed, the message after the edits, and each edit as "typed -> edited". Read the whole message first: what it is about tells you whether an edit fixes a misheard word or changes what the writer meant. Return JSON {"lessons": [...]}.
 Give a lesson when the edit fixes something the speech recogniser misheard: the edited form sounds like the typed one ("Gwen -> Qwen", "the GY -> agy", "take -> tick", "limbs -> LLMs"), or the edited form is a name, product name, abbreviation or rare term. These are the common case.
 Give no lesson when the writer changed their mind: a different number, date, fact, or a word that sounds nothing like the typed one ("23 -> 30", "Monday -> Tuesday", "good -> great").
 Each lesson: kind "word", heard: the typed form exactly as given, word: the edited form exactly as given, everywhere: true only if the typed form is not a normal word or phrase the writer would ever mean ("Gwen" yes; "take" no, because take is a real word; "the GY" yes), rule: ""."""
@@ -418,7 +418,8 @@ def learn(typed, edited, words=()):
         return {"lessons": [], "edits": len(pairs)}
     try:
         out = pl.llm_messages([{"role": "system", "content": LEARN_SYSTEM},
-                               {"role": "user", "content": "\n".join(f"{o} -> {n}" for o, n in pairs)}],
+                               {"role": "user", "content": f"<typed>{typed[-1500:]}</typed>\n<edited>{edited[-1500:]}</edited>\nEdits:\n"
+                                                           + "\n".join(f"{o} -> {n}" for o, n in pairs)}],
                               LEARN_SCHEMA,
                               num_predict=400, timeout=15, wake=False)
     except Exception:
