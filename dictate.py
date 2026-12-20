@@ -55,13 +55,25 @@ def transcribe(wav_bytes, lang, words=()):
         context = pl.HINGLISH_CONTEXT + (f" {TERMS}{', '.join(words)}." if words else "")
         # The speech model takes 30 s at a time; a long draft is cut at its quietest moments and joined again.
         clips = pl.split_long(audio, [(0.0, len(audio) / pl.SR, "S")])
-        text = " ".join(t for t, _ in pl.transcribe_clips(audio, clips, None, context=context))
+        text = join(t for t, _ in pl.transcribe_clips(audio, clips, None, context=context))
         pl.MODELS.last_used = time.time()
     finally:
         pl.MODELS.lock.release()
     # On a near-silent burst the model can echo its hint; drop the word list if it does.
     text = re.sub(re.escape(TERMS) + r"[^.]*\.?", " ", text)
     return pl.collapse_loops(re.sub(r"\s+", " ", text).strip())
+
+
+def join(parts):
+    """Joins the pieces of a long draft. Each piece overlaps the next by a moment, so a word said at the cut can
+    come out twice ("number number four"); keep it once."""
+    out = []
+    for p in parts:
+        words = p.split()
+        if out and words and re.sub(r"\W", "", out[-1].lower()) == re.sub(r"\W", "", words[0].lower()):
+            words = words[1:]
+        out += words
+    return " ".join(out)
 
 
 def latin(text):
@@ -111,9 +123,9 @@ The text goes into a {field} field."""
 
 
 def llm_timeout(raw):
-    """The clean-up writes the whole text out again: about 2.5 s for a short message, 15 s for a long email draft.
-    The phone waits 8 s plus half a second per second of speech, which leaves the speech model its share."""
-    return min(20, 4 + len(raw) / 40)
+    """The clean-up writes the whole text out again: 2.5-4 s for a short message (more when its prompt isn't cached),
+    15 s for a long email draft. The phone waits 8 s plus half a second per second of speech."""
+    return min(20, 6 + len(raw) / 40)
 
 
 def plausible(cleaned, raw):
@@ -142,5 +154,8 @@ def clean(raw, style="clean", field="text", before="", words=()):
 def dictate(wav_bytes, lang="en-IN", style="clean", field="text", before="", words=()):
     t0 = time.time()
     raw = latin(transcribe(wav_bytes, lang, words))
+    t1 = time.time()
     text = clean(raw, style, field, before, words) or raw
-    return {"text": text, "raw": raw, "cleaned": text is not raw, "ms": int((time.time() - t0) * 1000)}
+    t2 = time.time()
+    return {"text": text, "raw": raw, "cleaned": text is not raw, "ms": int((t2 - t0) * 1000),
+            "asr_ms": int((t1 - t0) * 1000), "llm_ms": int((t2 - t1) * 1000)}
