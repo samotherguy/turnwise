@@ -193,7 +193,7 @@ SESSION_TTL = 600
 class Session:
     def __init__(self, lang, style, field, before, words):
         self.lang, self.style, self.field, self.before, self.words = lang, style, field, before, list(words)
-        self.raw, self.text = [], []
+        self.raw, self.text, self.times = [], [], []
         self.cleaned = True
         self.failed = None
         self.next = 0
@@ -225,17 +225,26 @@ class Session:
                     self.failed = f"piece {self.next} missing"
                 else:
                     self.next += 1
-                    try:
-                        raw = latin(transcribe(wav, self.lang, self.words)) if wav else ""
-                    except Busy as e:
-                        self.failed = str(e)
-                        raw = ""
+                    t0 = time.time()
+                    raw = ""
+                    # A cold speech model loads in ~20 s: the person is still talking, so wait for it here
+                    # instead of failing the whole dictation (the warm-up started it when they began).
+                    while wav:
+                        try:
+                            raw = latin(transcribe(wav, self.lang, self.words))
+                            break
+                        except Busy as e:
+                            if str(e) != "warming" or time.time() - t0 > 40:
+                                self.failed = str(e)
+                                break
+                            time.sleep(1)
                     if raw:
                         before = (self.before + " " + self.joined(self.text)).strip()
                         text = clean(raw, self.style, self.field, before, self.words)
                         self.cleaned &= text is not None
                         self.raw.append(raw)
                         self.text.append(text or raw)
+                    self.times.append(int((time.time() - t0) * 1000))
             if last:
                 self.done.set()
                 return
@@ -267,4 +276,4 @@ def finish(sid, index, wav, wait=30):
         return None
     text = s.joined(s.text)
     return {"text": text, "raw": " ".join(s.raw), "cleaned": s.cleaned, "pieces": len(s.raw),
-            "ms": int((time.time() - t0) * 1000)}
+            "ms": int((time.time() - t0) * 1000), "piece_ms": s.times}
