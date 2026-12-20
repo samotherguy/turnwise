@@ -184,6 +184,21 @@ def dictate(wav_bytes, lang="en-IN", style="clean", field="text", before="", wor
 # Each piece is transcribed and cleaned up as soon as it arrives, continuing the text of the pieces before it,
 # so when you tap ✓ only the last few seconds are left to do. Nothing is kept: a session lives in memory, and
 # one nobody finishes goes after ten minutes.
+# A pause is not always the end of a sentence, and a piece cleaned on its own always comes back as a finished one
+# ("what the speech model is. Doing something"). So the last sentence of each piece is held back and cleaned again
+# with the next piece; only sentences whose end the model has seen are kept as they are.
+CARRY_MAX = 400   # a held-back sentence longer than this is kept anyway, so the wait after ✓ stays short
+SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n+")
+
+
+def hold_back(text):
+    """-> (the text to keep, its last sentence to clean again with the next piece)."""
+    parts = [m.end() for m in SENTENCE_END.finditer(text.rstrip())]
+    if not parts:
+        return ("", text) if len(text) <= CARRY_MAX else (text, "")
+    cut = parts[-1]
+    keep, tail = text[:cut].rstrip(), text[cut:].strip()
+    return (text, "") if len(tail) > CARRY_MAX else (keep, tail)
 
 SESSIONS = {}
 _sessions = threading.Lock()
@@ -194,6 +209,7 @@ class Session:
     def __init__(self, lang, style, field, before, words):
         self.lang, self.style, self.field, self.before, self.words = lang, style, field, before, list(words)
         self.raw, self.text, self.times = [], [], []
+        self.carry = self.carry_as_cleaned = ""   # the last sentence so far, waiting to be cleaned again with what follows
         self.cleaned = True
         self.failed = None
         self.next = 0
@@ -239,11 +255,20 @@ class Session:
                                 break
                             time.sleep(1)
                     if raw:
+                        said = (self.carry + " " + raw).strip()
                         before = (self.before + " " + self.joined(self.text)).strip()
-                        text = clean(raw, self.style, self.field, before, self.words)
+                        text = clean(said, self.style, self.field, before, self.words)
                         self.cleaned &= text is not None
                         self.raw.append(raw)
-                        self.text.append(text or raw)
+                        keep, self.carry = hold_back(text or said)
+                        self.carry_as_cleaned = self.carry
+                        if not last:   # its full stop was the model's guess, made without the words that follow; "?" and "!" stay
+                            self.carry = re.sub(r"(?<![.])\.$", "", self.carry)
+                        if keep:
+                            self.text.append(keep)
+                    if last and self.carry:   # nothing came after it: the model's own ending stands
+                        self.text.append(self.carry_as_cleaned)
+                        self.carry = ""
                     self.times.append(int((time.time() - t0) * 1000))
             if last:
                 self.done.set()

@@ -62,7 +62,7 @@ Anything other than a 200 with a `text` string counts as a failure and the phone
 
 A long dictation would otherwise wait until ✓ for all its work: about 20 s for a 35 s email draft, most of it the clean-up writing the text out again. So the phone also sends it in pieces, cut at pauses, and the server works on each while the person keeps talking.
 
-- `POST /api/dictate/piece`: `session` (a random id the phone makes), `index` (0, 1, 2, …), `file`, and the same `lang`, `style`, `field`, `before` and `words` as above. Answers `{"ok": true}` at once. Each piece is transcribed, then cleaned up as the continuation of the pieces before it.
+- `POST /api/dictate/piece`: `session` (a random id the phone makes), `index` (0, 1, 2, …), `file`, and the same `lang`, `style`, `field`, `before` and `words` as above. Answers `{"ok": true}` at once. Each piece is transcribed, then cleaned up as the continuation of the pieces before it. A pause is not always the end of a sentence, so the last sentence of each cleaned piece is held back, without its full stop, and cleaned again with the next piece; only sentences whose end the model has seen are kept as they are. A held-back sentence over 400 characters is kept anyway, so the wait after ✓ stays short.
 - `POST /api/dictate/finish`: `session`, `index` (the last piece's), `file` (the audio after the last cut, possibly empty). Waits for every piece and answers like `/api/dictate`, plus `pieces`.
 
 Finish answers `409` when a piece went missing, the GPU was busy, or the server restarted mid-dictation. The phone then sends the whole recording to `/api/dictate`, and after that falls back to its own text. Sessions live in memory only and go after ten minutes. A dictation too short to be cut simply uses `/api/dictate`.

@@ -269,6 +269,7 @@ Code is MIT, the Android and iPhone apps included. The models have their own ter
 
 ```bash
 .venv/bin/python -I tests/test_chat.py   # index, retrieval, prompt budget, validation, sessions, race on clear/delete
+.venv/bin/python -I tests/test_dictate.py   # dictation pieces join into whole sentences
 .venv/bin/python pipeline.py             # self-checks for chunking, alignment, context-echo stripping, LLM batch retries
 (cd android && ./gradlew :shared:testDebugUnitTest)   # dictation clean-up and pieces, formatting, shared by both apps
 (cd android && ./gradlew testFullDebugUnitTest)   # note parsing, loudness blocks, markdown, speaker colours against the web app; Hinglish transliteration; loop collapsing
