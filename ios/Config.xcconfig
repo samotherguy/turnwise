@@ -5,4 +5,10 @@ DEVELOPMENT_TEAM =
 APP_BUNDLE_ID = com.rollingrecorder.turnwise
 PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_ID)
 
+// Store builds (Release: TestFlight and the App Store) start on the public demo server, with no waker,
+// and leave out what App Review may refuse. Debug builds use your own addresses from android/local.properties.
+TURNWISE_STORE = NO
+TURNWISE_STORE[config=Release] = YES
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Release] = $(inherited) STORE
+
 #include? "Signing.xcconfig"

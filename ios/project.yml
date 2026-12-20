@@ -59,17 +59,23 @@ targets:
           [ -d "$ANDROID_HOME" ] || export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
           ./gradlew :shared:embedAndSignAppleFrameworkForXcode
     postBuildScripts:
-      - name: Addresses from android/local.properties
+      - name: Server addresses
         basedOnDependencyAnalysis: false
         script: |
           # The same gitignored file the Android build reads; only the two addresses are copied into the app.
           # Their own files, not Info.plist: Xcode may reprocess Info.plist after this phase.
           props="$SRCROOT/../android/local.properties"
           res="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-          for key in turnwise waker; do
-            url=$(grep -E "^$key\.url=" "$props" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')
-            printf '%s' "${url%/}" > "$res/$key-url.txt"
-          done
+          if [ "$TURNWISE_STORE" = YES ]; then
+            # Store build: none of your addresses go in; it opens on the public demo (demo/ in this repo).
+            printf '%s' "https://turnwise-demo.tutp.workers.dev" > "$res/turnwise-url.txt"
+            printf '' > "$res/waker-url.txt"
+          else
+            for key in turnwise waker; do
+              url=$(grep -E "^$key\.url=" "$props" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')
+              printf '%s' "${url%/}" > "$res/$key-url.txt"
+            done
+          fi
   TurnwiseWidget:
     type: app-extension
     platform: iOS

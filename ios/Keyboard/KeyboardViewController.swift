@@ -41,6 +41,10 @@ final class KeyboardViewController: UIInputViewController {
     private let awake = StayAwake()
 
     func keepAwake(_ on: Bool) {
+        // Store builds leave the screen to Auto-Lock: App Review may not accept a keyboard holding it awake.
+        #if STORE
+        return
+        #endif
         var responder: UIResponder? = self
         while let r = responder {
             if r is UIApplication { r.setValue(on, forKey: "idleTimerDisabled"); break }

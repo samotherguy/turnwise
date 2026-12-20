@@ -234,7 +234,7 @@
 				9858CAA6247C9151573D0913 /* Sources */,
 				45BB224A0A83A1D1747186E6 /* Resources */,
 				D483D2374CD62CA01F163557 /* Embed Foundation Extensions */,
-				414EE5CE40EEE55941468902 /* Addresses from android/local.properties */,
+				31B029BD4A18177A17338BB9 /* Server addresses */,
 			);
 			buildRules = (
 			);
@@ -342,7 +342,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		414EE5CE40EEE55941468902 /* Addresses from android/local.properties */ = {
+		31B029BD4A18177A17338BB9 /* Server addresses */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -352,14 +352,14 @@
 			);
 			inputPaths = (
 			);
-			name = "Addresses from android/local.properties";
+			name = "Server addresses";
 			outputFileListPaths = (
 			);
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# The same gitignored file the Android build reads; only the two addresses are copied into the app.\n# Their own files, not Info.plist: Xcode may reprocess Info.plist after this phase.\nprops=\"$SRCROOT/../android/local.properties\"\nres=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nfor key in turnwise waker; do\n  url=$(grep -E \"^$key\\.url=\" \"$props\" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')\n  printf '%s' \"${url%/}\" > \"$res/$key-url.txt\"\ndone\n";
+			shellScript = "# The same gitignored file the Android build reads; only the two addresses are copied into the app.\n# Their own files, not Info.plist: Xcode may reprocess Info.plist after this phase.\nprops=\"$SRCROOT/../android/local.properties\"\nres=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nif [ \"$TURNWISE_STORE\" = YES ]; then\n  # Store build: none of your addresses go in; it opens on the public demo (demo/ in this repo).\n  printf '%s' \"https://turnwise-demo.tutp.workers.dev\" > \"$res/turnwise-url.txt\"\n  printf '' > \"$res/waker-url.txt\"\nelse\n  for key in turnwise waker; do\n    url=$(grep -E \"^$key\\.url=\" \"$props\" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')\n    printf '%s' \"${url%/}\" > \"$res/$key-url.txt\"\n  done\nfi\n";
 		};
 		5F678CEA45C85541C6829554 /* Build shared Kotlin framework */ = {
 			isa = PBXShellScriptBuildPhase;

@@ -33,7 +33,13 @@ android {
     flavorDimensions += "account"
     productFlavors {
         create("full") { dimension = "account"; buildConfigField("boolean", "CALL_CAPTURE", "true") }
-        create("play") { dimension = "account"; buildConfigField("boolean", "CALL_CAPTURE", "false") }
+        // The store build: none of your addresses go in; it opens on the public demo server (demo/ in this repo).
+        create("play") {
+            dimension = "account"
+            buildConfigField("boolean", "CALL_CAPTURE", "false")
+            buildConfigField("String", "TURNWISE_URL", "\"https://turnwise-demo.tutp.workers.dev\"")
+            buildConfigField("String", "WAKER_URL", "\"\"")
+        }
         create("demo") {
             dimension = "account"
             buildConfigField("boolean", "CALL_CAPTURE", "false")
