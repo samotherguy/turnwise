@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -34,6 +35,25 @@ final class KeyboardViewController: UIInputViewController {
         model.refresh(insert: false)
     }
 
+    /// Talking doesn't touch the screen, so without this iOS locks the phone mid-sentence. A keyboard has no
+    /// idle-timer switch of its own: it flips the one on the app object in its responder chain and also plays
+    /// a tiny silent, near-invisible video, which keeps the display awake the way a video player does.
+    private let awake = StayAwake()
+
+    func keepAwake(_ on: Bool) {
+        var responder: UIResponder? = self
+        while let r = responder {
+            if r is UIApplication { r.setValue(on, forKey: "idleTimerDisabled"); break }
+            responder = r.next
+        }
+        on ? awake.start(in: view) : awake.stop()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        keepAwake(false)
+    }
+
     /// Keyboards can't call UIApplication.open, but the app object is on the responder chain.
     func openTurnwise() {
         var responder: UIResponder? = self
@@ -53,7 +73,12 @@ final class KeyboardViewController: UIInputViewController {
 @MainActor
 final class KeyboardModel: ObservableObject {
     weak var controller: KeyboardViewController?
-    @Published var phase: DictationShared.Phase = .idle
+    @Published var phase: DictationShared.Phase = .idle {
+        didSet {
+            let busy = phase == .listening || phase == .working
+            if busy != (oldValue == .listening || oldValue == .working) { controller?.keepAwake(busy) }
+        }
+    }
     /// A short line above the button: a hint, or what went wrong. Empty most of the time.
     @Published var note = ""
     @Published var level: Float = 0
@@ -537,5 +562,74 @@ private struct RoundKey<Content: View>: View {
                     }
                 }
                 .onEnded { _ in timer?.invalidate(); timer = nil } : nil)
+    }
+}
+
+/// Plays a looping two-second black video, 16 by 16 pixels, muted, in a 2-point layer that can't be seen.
+/// Playing video holds the display awake; the clip is made once, on first use, so nothing extra ships.
+@MainActor
+final class StayAwake {
+    private var player: AVQueuePlayer?
+    private var looper: AVPlayerLooper?
+    private var layer: AVPlayerLayer?
+    private var wanted = false
+
+    private static let clip = FileManager.default.temporaryDirectory.appendingPathComponent("stay-awake.mp4")
+
+    func start(in view: UIView) {
+        wanted = true
+        guard player == nil else { return }
+        Task { [weak self, weak view] in
+            guard await Self.makeClip(), let self, self.wanted, self.player == nil, let view else { return }
+            let item = AVPlayerItem(url: Self.clip)
+            let p = AVQueuePlayer()
+            p.isMuted = true
+            p.preventsDisplaySleepDuringVideoPlayback = true
+            looper = AVPlayerLooper(player: p, templateItem: item)
+            let l = AVPlayerLayer(player: p)
+            l.frame = CGRect(x: 0, y: 0, width: 2, height: 2)
+            l.opacity = 0.02
+            view.layer.addSublayer(l)
+            layer = l; player = p
+            p.play()
+        }
+    }
+
+    func stop() {
+        wanted = false
+        player?.pause()
+        looper?.disableLooping()
+        layer?.removeFromSuperlayer()
+        player = nil; looper = nil; layer = nil
+    }
+
+    private static func makeClip() async -> Bool {
+        if FileManager.default.fileExists(atPath: clip.path) { return true }
+        let tmp = clip.deletingLastPathComponent().appendingPathComponent("stay-awake-\(UUID().uuidString).mp4")
+        guard let w = try? AVAssetWriter(outputURL: tmp, fileType: .mp4) else { return false }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 16, AVVideoHeightKey: 16,
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 16, kCVPixelBufferHeightKey as String: 16,
+        ])
+        w.add(input)
+        guard w.startWriting() else { return false }
+        w.startSession(atSourceTime: .zero)
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 16, 16, kCVPixelFormatType_32BGRA, nil, &buffer)
+        guard let b = buffer else { return false }
+        CVPixelBufferLockBaseAddress(b, [])
+        memset(CVPixelBufferGetBaseAddress(b), 0, CVPixelBufferGetDataSize(b))
+        CVPixelBufferUnlockBaseAddress(b, [])
+        for i in 0...4 {
+            while !input.isReadyForMoreMediaData { try? await Task.sleep(for: .milliseconds(10)) }
+            adaptor.append(b, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: 2))
+        }
+        input.markAsFinished()
+        await w.finishWriting()
+        guard w.status == .completed else { return false }
+        try? FileManager.default.moveItem(at: tmp, to: clip)
+        return FileManager.default.fileExists(atPath: clip.path)
     }
 }
