@@ -174,13 +174,42 @@ def clean(raw, style="clean", field="text", before="", words=(), rules=()):
     return text if plausible(text, raw) else None
 
 
+# ---------- spoken edits ----------
+# "Change it to do not push back", "remove the last sentence", "make it 6": said right after a dictation, these are
+# instructions about the text already in the box, not words to type. A quick pattern finds the candidates; the
+# language model then reads them with the text before the cursor and decides, so "Change the meeting to Tuesday"
+# in a new message is still typed. The keyboard then runs Fix with the instruction instead of typing it.
+
+EDIT_START = re.compile(
+    r"^\W*(?:(?:ok(?:ay)?|no|actually|sorry|wait|hmm|please|can you|could you)[\s,.!]+)*"
+    r"(?:change|replace|remove|delete|cut|drop|make (?:it|that|this|the)|add|put|insert|fix|correct|rewrite|reword|"
+    r"rephrase|shorten|scratch that|undo that|take out|get rid of|move|spell|capitali[sz]e|it should (?:say|be|read)|"
+    r"(?:say|write) .{1,80} instead|instead of)\b", re.I)
+
+EDIT_SYSTEM = """A dictation keyboard has typed some text, shown in <typed>. The writer has just said something more, shown in <said>. Decide whether <said> is an instruction to edit the typed text (for example "change it to do not push back", "remove the last sentence", "make it 6", "add that he should bring the charger"), or new words the writer wants typed after it (for example a new sentence that happens to start with "change", as in "Change the meeting to Tuesday, please" when the typed text is about something else). Return JSON {"edit": true} or {"edit": false}. When unsure, false."""
+EDIT_SCHEMA = {"type": "object", "properties": {"edit": {"type": "boolean"}}, "required": ["edit"]}
+
+
+def is_edit(said, before):
+    """-> whether `said` is an instruction about the text before the cursor, not words to type."""
+    if not before.strip() or not EDIT_START.search(said or "") or len(said) > 300 or not pl.llm_up(1):
+        return False
+    try:
+        out = pl.llm_messages([{"role": "system", "content": EDIT_SYSTEM},
+                               {"role": "user", "content": f"<typed>{before[-1500:]}</typed>\n<said>{said}</said>"}],
+                              EDIT_SCHEMA, num_predict=12, timeout=8, wake=False)
+    except Exception:
+        return False
+    return out.get("edit") is True
+
+
 def dictate(wav_bytes, lang="en-IN", style="clean", field="text", before="", words=(), rules=()):
     t0 = time.time()
     raw = latin(transcribe(wav_bytes, lang, words))
     t1 = time.time()
     text = clean(raw, style, field, before, words, rules) or raw
     t2 = time.time()
-    return {"text": text, "raw": raw, "cleaned": text is not raw, "ms": int((t2 - t0) * 1000),
+    return {"text": text, "raw": raw, "cleaned": text is not raw, "edit": is_edit(text, before), "ms": int((time.time() - t0) * 1000),
             "asr_ms": int((t1 - t0) * 1000), "llm_ms": int((t2 - t1) * 1000)}
 
 
@@ -305,7 +334,7 @@ def finish(sid, index, wav, wait=30):
     if not s.done.wait(wait) or s.failed:
         return None
     text = s.joined(s.text)
-    return {"text": text, "raw": " ".join(s.raw), "cleaned": s.cleaned, "pieces": len(s.raw),
+    return {"text": text, "raw": " ".join(s.raw), "cleaned": s.cleaned, "pieces": len(s.raw), "edit": is_edit(text, s.before),
             "ms": int((time.time() - t0) * 1000), "piece_ms": s.times}
 
 
@@ -324,7 +353,8 @@ FIX_SCHEMA = {"type": "object", "properties": {
     "required": ["text", "lessons"]}
 
 FIX_SYSTEM = """You correct a message that a dictation keyboard typed for someone, following their feedback. Return JSON {"text": ..., "lessons": [...]}.
-text: the whole message with the changes the feedback asks for, and nothing else changed: same words, order, punctuation and line breaks everywhere else. Keep Hindi words in Latin letters. If the feedback asks for nothing you can apply, return the message unchanged.
+text: the whole message with the changes the feedback asks for, and nothing else changed: same words, order, punctuation and line breaks everywhere else. Keep Hindi words in Latin letters.
+The feedback is spoken instructions to you, often rambling and badly transcribed ("fix it", "change it", "or not?"). Work out what the writer wants the message to say and make it say that. Never copy the feedback's own words into the message, except words it asks you to add or say. If the feedback states what the message should say, or contradicts it, rewrite the part it is about to say that. The message itself may hold a correction the writer spoke earlier (a later sentence that takes back or changes an earlier one, such as "Don't send an email" after "I want to send an email"): apply it and drop the correcting sentence. If the feedback asks for nothing you can apply, return the message unchanged.
 lessons: what to remember for future dictations. Usually none: return [] when the feedback is only about this message (a fact, a date, making it shorter, changing one sentence).
 - kind "word": the speech recogniser misheard a name, product name, abbreviation or rare term. heard: how it was typed; word: the right spelling. everywhere: true only if the heard form is not a normal word the writer would ever mean ("Gwen" for "Qwen" is fine; "take" for "tick" or "limbs" for "LLMs" is false, because take and limbs are real words). rule: "".
 - kind "rule": a lasting preference about how text is written, only when the feedback says always, never, every time, or speaks of a habit in general ("don't put a full stop after every pause"). rule: one short instruction to a typist, in the second person ("Keep 'gonna' as spoken."). heard, word: "", everywhere: false.
@@ -375,7 +405,7 @@ def fix(text, feedback="", wav=None, lang="en-IN", style="clean", field="text", 
               f"<message>{text}</message>", f"<feedback>{feedback}</feedback>"]
     try:
         out = pl.llm_messages([{"role": "system", "content": FIX_SYSTEM}, {"role": "user", "content": "\n".join(lines)}],
-                              FIX_SCHEMA, num_predict=900, timeout=min(30, 8 + len(text) / 40), wake=False)
+                              FIX_SCHEMA, num_predict=900, timeout=min(45, 20 + len(text) / 30), wake=False)
     except Exception:
         return None
     new = (out.get("text") or "").strip()

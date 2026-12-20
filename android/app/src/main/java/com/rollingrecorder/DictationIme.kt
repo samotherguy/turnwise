@@ -154,6 +154,8 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     private val memory = FixMemory()
     /** Undo fix is offered. */
     var canUndoFix by mutableStateOf(false)
+    /** The server's last answer said what you said was an instruction about the text, not words to type. */
+    @Volatile private var saidEdit = false
     /** A fix that couldn't be typed in, kept for the Paste button. */
     var pasteText by mutableStateOf<String?>(null)
     var canFix by mutableStateOf(false)
@@ -294,7 +296,9 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         val ctx = context()
         val style = styleFor(ctx)
         val g = ++generation
+        Log.i(TAG, "done, fixing=$fixing")
         if (fixing) { fixing = false; finishFix(pcm, r, ctx, style, g); return }
+        saidEdit = false
         scope.launch {
             // The server and the phone's own recogniser at the same time; the phone's text is the fallback.
             val fromServer = if (settings.engine == "server" && pcm.size > 3200) async(Dispatchers.IO) {
@@ -308,6 +312,12 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
             if (g == generation && settings.engine == "server" && from == "phone") engine = "fallback"
             if (g != generation) return@launch          // cancelled while it was being written
             val final = DictationCleanup.expand(DictationCleanup.rules(text, ctx, settings.words), settings.snippetsText)
+            if (from == "server" && saidEdit && !secure) {
+                // "Change it to…", "remove the last sentence": do it to the text instead of typing it.
+                Log.i(TAG, "said an edit: $final")
+                runFix(final, null, ctx, style, g, spoken = true)
+                return@launch
+            }
             phase = Phase.IDLE
             live = ""
             when {
@@ -395,11 +405,12 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     fun fix() {
         if (phase != Phase.IDLE) return
         val text = region()?.first
-        if (text.isNullOrBlank()) { canFix = false; return }
+        Log.i(TAG, "Fix tapped: ${text?.length ?: -1} characters in the box, phase $phase")
+        if (text.isNullOrBlank()) { canFix = false; note = "Nothing in this box to fix."; return }
         lessons.clear(); pasteText = null
         fixing = true
         talk()
-        if (phase != Phase.LISTENING) fixing = false
+        if (phase != Phase.LISTENING) { fixing = false; Log.i(TAG, "Fix: the microphone didn't start") }
     }
 
     /** Puts back the text from before the last fix. */
@@ -430,23 +441,38 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         note = "Saved. You can change it in Turnwise › Settings › Dictation keyboard."
     }
 
-    /** Sends the text and what you said about it to the server; swaps the corrected text in where it was. */
+    /** After Fix: what you said about the text goes to the server with your voice. */
     private fun finishFix(pcm: ByteArray, r: PhoneRecognizer, ctx: DictationContext, style: String, g: Int) {
-        val (original, b, a) = region() ?: Triple("", 0, 0)
-        fixingWork = true
         scope.launch {
             val heard = r.finish()             // the phone's own words: used if the server's GPU is taken
+            runFix(heard, pcm, ctx, style, g, spoken = false)
+        }
+    }
+
+    /** Sends the text and the instruction to the server; swaps the corrected text in where it was. */
+    private suspend fun runFix(feedback: String, pcm: ByteArray?, ctx: DictationContext, style: String, g: Int, spoken: Boolean) {
+        val (original, b, a) = region() ?: Triple("", 0, 0)
+        fixingWork = true
+        run {
+            val heard = feedback
             val json = if (original.isBlank()) null else withContext(Dispatchers.IO) {
                 post("/api/dictate/fix", listOf("text" to original.trim(), "feedback" to heard, "lang" to settings.language, "style" to style,
                     "field" to ctx.field, "words" to DictationCleanup.targets(settings.words).joinToString("\n"),
                     "rules" to settings.rules.joinToString("\n")), pcm, 120_000)   // the server may wake the LLM box first
             }
             fixingWork = false
-            if (g != generation) return@launch
+            if (g != generation) return
             phase = Phase.IDLE
             live = ""
             val fixed = json?.optString("text").orEmpty()
-            if (fixed.isBlank()) { note = "Couldn't fix it: Turnwise AI didn't answer within two minutes. Try again later."; return@launch }
+            if (fixed.isBlank()) {
+                if (spoken) {
+                    // Couldn't do the edit: type the words after all, so nothing you said is lost.
+                    currentInputConnection?.commitText((if (original.isBlank() || original.endsWith(" ")) "" else " ") + feedback, 1)
+                    note = "Couldn't make that change, so it's typed as you said it."
+                } else note = "Couldn't fix it: Turnwise AI didn't answer within two minutes. Try again later."
+                return
+            }
             Log.i(TAG, "fix: ${json?.optString("feedback")} -> $fixed")
             val replacement = FixRegion.fit(original, fixed)
             val ic = currentInputConnection
@@ -466,7 +492,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
                 canUndoFix = true
                 lastInserted = ""
                 window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                note = "Fixed"
+                note = if (spoken) "Changed as you said. Undo fix puts it back." else "Fixed"
             } else {
                 // This app wouldn't take it: keep it for the Paste button (and the clipboard).
                 pasteText = fixed.trim()
@@ -596,6 +622,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
                 minOf(30_000, 10_000 + rest.size / 32 / 2)) ?: return null
             Log.i(TAG, "server heard: ${json.optString("raw")}")
             Log.i(TAG, "server wrote in ${json.optInt("pieces")} pieces: ${json.optString("text")} (${json.optInt("ms")} ms after ✓)")
+            saidEdit = json.optBoolean("edit")
             return json.optString("text").ifBlank { null }
         }
     }
@@ -677,6 +704,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
                 if (code == 200) return JSONObject(c.inputStream.bufferedReader().readText()).let {
                     Log.i(TAG, "server heard: ${it.optString("raw")}")
                     Log.i(TAG, "server wrote: ${it.optString("text")} (${it.optInt("ms")} ms)")
+                    saidEdit = it.optBoolean("edit")
                     it.optString("text").ifBlank { null }
                 }
                 Log.i(TAG, "server answered $code")

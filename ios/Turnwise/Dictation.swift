@@ -45,6 +45,7 @@ final class DictationService {
         DictationShared.observe(DictationShared.endNote) { [weak self] in self?.endSession() }
         DictationShared.observe(DictationShared.lessonNote) { Self.saveLessons() }
         DictationShared.observe(DictationShared.learnNote) { [weak self] in Task { await self?.learn() } }
+        DictationShared.observe(DictationShared.editNote) { [weak self] in Task { await self?.applyEdit() } }
         Self.saveLessons()
         // Settings says whether the smart clean-up can run on this phone.
         var smart = false
@@ -182,6 +183,7 @@ final class DictationService {
         if let message = context.fix { return await finishFix(message: message, wav: wav, device: device, drop: drop, context: context) }
         var text = ""
         var used = "this phone"
+        Self.saidEdit = false
         if DictationSettings.shared.engine == "server", let wav {
             // Sent in pieces while you talked: only the rest is left. If anything went wrong, send it whole.
             var t: String? = nil
@@ -214,6 +216,31 @@ final class DictationService {
         }
         state.engine = used == "server" ? "server" : used.hasPrefix("this phone (") ? "fallback" : "device"
         state.fixOf = nil; state.lessons = nil
+        state.edit = used == "server" && Self.saidEdit ? true : nil
+        DictationShared.write(state)
+    }
+
+    /// The server's last answer said what you said was an instruction about the text, not words to type.
+    nonisolated(unsafe) static var saidEdit = false
+
+    /// A spoken edit: the keyboard read the box; ask the server to apply what you said, and send back the result.
+    /// If it can't, the words go back to be typed as you said them, so nothing is lost.
+    private func applyEdit() async {
+        guard let (text, said) = DictationShared.takeEdit() else { return }
+        state.phase = .working; state.detail = "Changing it"
+        DictationShared.write(state)
+        let out = await Self.fix(message: text, wav: nil, feedback: said, context: DictationShared.readContext())
+        extend()
+        state.id += 1
+        state.edit = nil
+        if let out {
+            state.text = out.text; state.fixOf = text; state.lessons = out.lessons
+            state.detail = "Changed as you said"
+        } else {
+            state.text = said; state.fixOf = nil; state.lessons = nil
+            state.detail = "Couldn't make that change, so it's typed as you said it."
+        }
+        state.phase = .done
         DictationShared.write(state)
     }
 
@@ -398,6 +425,7 @@ final class DictationService {
                 // Stays in the phone's own log: what the speech model heard, and what the clean-up made of it.
                 NSLog("Turnwise dictation: server heard: %@", json["raw"] as? String ?? "")
                 NSLog("Turnwise dictation: server wrote: %@ (%d ms)", text, json["ms"] as? Int ?? 0)
+                Self.saidEdit = json["edit"] as? Bool ?? false
                 return text
             }
             NSLog("Turnwise dictation: server answered %d", code)
@@ -705,6 +733,7 @@ final class Pieces {
         NSLog("Turnwise dictation: server wrote in %d pieces: %@ (%d ms after done)", json["pieces"] as? Int ?? 0,
               json["text"] as? String ?? "", json["ms"] as? Int ?? 0)
         let text = (json["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        DictationService.saidEdit = json["edit"] as? Bool ?? false
         return text.isEmpty ? nil : text
     }
 

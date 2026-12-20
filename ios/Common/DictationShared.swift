@@ -37,6 +37,8 @@ enum DictationShared {
         var fixOf: String?
         /// What the Fix suggested remembering.
         var lessons: [FixLesson]?
+        /// The text is an instruction about the box ("change it to…"), not words to type: the keyboard asks for a fix.
+        var edit: Bool?
         /// Suggestions from words you changed by hand, and a number that goes up with each answer.
         var suggested: [FixLesson]?
         var suggestId: Int?
@@ -97,6 +99,25 @@ enum DictationShared {
         guard let f = lessonsFile, let d = try? Data(contentsOf: f), let all = try? JSONDecoder().decode([FixLesson].self, from: d) else { return [] }
         if remove { try? FileManager.default.removeItem(at: f) }
         return all
+    }
+
+    /// The keyboard read the box after a spoken edit: the app asks the server to apply it.
+    static let editNote = "com.rollingrecorder.turnwise.dictate.edit"
+    private static var editFile: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("dictation-edit.json")
+    }
+
+    static func requestEdit(text: String, said: String) {
+        guard let f = editFile, let d = try? JSONEncoder().encode(["text": text, "said": said]) else { return }
+        try? d.write(to: f, options: .atomic)
+        post(editNote)
+    }
+
+    static func takeEdit() -> (text: String, said: String)? {
+        guard let f = editFile, let d = try? Data(contentsOf: f), let j = try? JSONDecoder().decode([String: String].self, from: d),
+              let t = j["text"], let s = j["said"] else { return nil }
+        try? FileManager.default.removeItem(at: f)
+        return (t, s)
     }
 
     private static var learnFile: URL? {

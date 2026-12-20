@@ -292,8 +292,21 @@ final class KeyboardModel: ObservableObject {
         case .done:
             if insert, s.id > lastInserted, let proxy = controller?.textDocumentProxy {
                 let before = proxy.documentContextBeforeInput ?? ""
-                if s.fixOf != nil {
+                if s.edit == true {
+                    // "Change it to…": read the box and have the app apply it, instead of typing the words.
+                    lastInserted = max(lastInserted, s.id)
+                    fixing = true; phase = .working; workingSince = Date()
+                    Task { @MainActor in
+                        let all = await BoxReader.readAll(proxy) ?? (proxy.documentContextBeforeInput ?? "")
+                        let (b, _) = FixRegion.pick(before: all, after: "")
+                        fixRegion = String(all.suffix(b))
+                        DictationShared.requestEdit(text: fixRegion.trimmingCharacters(in: .whitespacesAndNewlines), said: s.text)
+                        startPolling()
+                    }
+                    return
+                } else if s.fixOf != nil {
                     applyFix(s, proxy: proxy, before: before)
+                    if s.detail.hasPrefix("Changed") { note = "Changed as you said. Undo fix puts it back." }
                 } else {
                     let gap = before.isEmpty || before.hasSuffix(" ") || before.hasSuffix("\n") ? "" : " "
                     proxy.insertText(gap + s.text)
@@ -302,7 +315,8 @@ final class KeyboardModel: ObservableObject {
                     canFix = true; canUndoFix = false; pasteText = nil; lessons = []
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                     // Say where it came from only when it isn't the usual place.
-                    note = s.detail.contains("unavailable") ? "Couldn't reach Turnwise AI, so this phone wrote it" : ""
+                    note = s.detail.hasPrefix("Couldn't make") ? s.detail
+                        : s.detail.contains("unavailable") ? "Couldn't reach Turnwise AI, so this phone wrote it" : ""
                 }
             }
             lastInserted = max(lastInserted, s.id)
