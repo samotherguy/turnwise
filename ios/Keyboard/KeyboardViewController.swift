@@ -112,6 +112,8 @@ final class KeyboardModel: ObservableObject {
         if !s.alive || stuck { return openApp() }
         phase = .listening; note = ""; level = 0; live = ""; undoText = ""
         startedAt = Date()
+        // The app sends the dictation to the server in pieces while you talk, so it needs the field now too.
+        DictationShared.writeContext(context())
         DictationShared.post(DictationShared.startNote)
         // If iOS closed Turnwise since the session began, nobody answers: open it again.
         Task { @MainActor in

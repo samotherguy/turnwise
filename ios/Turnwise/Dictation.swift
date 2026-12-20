@@ -31,6 +31,9 @@ final class DictationService {
     /// Like Wispr Flow, one dictation ends by itself after five minutes.
     private var autoStop: Task<Void, Never>?
     private let capture = Capture()
+    /// With Turnwise AI on, the dictation so far goes to the server in pieces while you talk.
+    private var pieces: Pieces?
+    private var pieceTick: Task<Void, Never>?
 
     func install() {
         state.phase = .idle
@@ -146,6 +149,18 @@ final class DictationService {
         state.detail = "Listening"
         state.engine = DictationSettings.shared.engine == "server" ? "server" : "device"
         DictationShared.write(state)
+        pieceTick?.cancel()
+        pieces = nil
+        if DictationSettings.shared.engine == "server" {
+            let p = Pieces(context: DictationShared.readContext())
+            pieces = p
+            pieceTick = Task { [capture] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    if !Task.isCancelled { p.check(capture) }
+                }
+            }
+        }
     }
 
     private func stopUtterance() async {
@@ -154,13 +169,20 @@ final class DictationService {
         state.phase = .working
         state.detail = "Transcribing"
         DictationShared.write(state)
+        pieceTick?.cancel()
+        let sentInPieces = pieces
+        pieces = nil
         let (wav, device, drop) = capture.end()
         NSLog("Turnwise dictation: engine %@, %d bytes of audio", DictationSettings.shared.engine, wav?.count ?? 0)
         let context = DictationShared.readContext()
         var text = ""
         var used = "this phone"
         if DictationSettings.shared.engine == "server", let wav {
-            if let t = await Self.server(wav: wav, context: context) { text = t; used = "server" } else { used = "this phone (server unavailable)" }
+            // Sent in pieces while you talked: only the rest is left. If anything went wrong, send it whole.
+            var t: String? = nil
+            if let p = sentInPieces, p.index > 0 { t = await p.finish(wav: wav) }
+            if t == nil { t = await Self.server(wav: wav, context: context) }
+            if let t { text = t; used = "server" } else { used = "this phone (server unavailable)" }
         }
         if !text.isEmpty { drop() }
         if text.isEmpty {
@@ -192,6 +214,7 @@ final class DictationService {
     /// The keyboard's ✕: throw the recording away.
     private func cancelUtterance() {
         autoStop?.cancel()
+        pieceTick?.cancel(); pieces = nil     // the server forgets an unfinished session by itself
         guard state.phase == .listening || state.phase == .working else { return }
         capture.end().2()
         DictationShared.writeLive("")
@@ -211,9 +234,9 @@ final class DictationService {
 
     private static var locale: Locale { Locale(identifier: DictationSettings.shared.language) }
 
-    private static var words: [String] { DictationSettings.shared.words }
+    static var words: [String] { DictationSettings.shared.words }
     private static func kotlin(_ c: FieldContext) -> DictationContext { DictationContext(before: c.before, field: c.field) }
-    private static var style: String { DictationSettings.shared.style }
+    static var style: String { DictationSettings.shared.style }
 
     /// Apple's on-device language model (iPhones with Apple Intelligence): the same clean-up the server does.
     /// Nil when the phone can't run it, it takes too long, or its answer lost part of what was said.
@@ -236,7 +259,7 @@ final class DictationService {
         return answer
     }
 
-    private static var serverURL: String {
+    static var serverURL: String {
         let saved = UserDefaults.standard.string(forKey: "turnwise_url")
         let bundled = Bundle.main.url(forResource: "turnwise-url", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) }
         return (saved ?? bundled ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ \n"))
@@ -334,6 +357,16 @@ final class Capture: @unchecked Sendable {
         DictationShared.writeLevel(min(1, max(0, (db + 62) / 38)))
     }
 
+    /// How many bytes of 16 kHz samples have been kept so far.
+    func size() -> Int { lock.lock(); defer { lock.unlock() }; return pcm.count }
+
+    /// A copy of the samples from byte `from` to `to` (each clamped to what has been kept).
+    func copy(_ from: Int, _ to: Int) -> Data {
+        lock.lock(); defer { lock.unlock() }
+        let a = min(from, pcm.count), b = min(to, pcm.count)
+        return a < b ? pcm.subdata(in: a..<b) : Data()
+    }
+
     /// Stops collecting. Returns the WAV for the server, and a way to get the on-device text.
     /// Call `drop` when that text isn't wanted: iOS allows only a couple of recognisers at once, and one
     /// left running blocks every dictation after it.
@@ -352,7 +385,7 @@ final class Capture: @unchecked Sendable {
         })
     }
 
-    private static func wav(_ samples: Data) -> Data {
+    static func wav(_ samples: Data) -> Data {
         var h = Data()
         func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { h.append(contentsOf: $0) } }
         func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { h.append(contentsOf: $0) } }
@@ -503,5 +536,93 @@ final class OnDevice: @unchecked Sendable {
             await a.cancelAndFinishNow()
             return first ?? ""
         }
+    }
+}
+
+/// One dictation sent to the server in pieces, cut at pauses while you talk (docs/specs/dictation-endpoint.md,
+/// "In pieces"), so after ✓ only the last few seconds are left to transcribe and tidy. Where to cut is the shared
+/// rule in DictationPieces, the same as on Android; pieces go one at a time, in order.
+@MainActor
+final class Pieces {
+    let id = UUID().uuidString
+    let context: FieldContext
+    private(set) var index = 0
+    private var sent = 0          // bytes of audio already sent
+    private var measured = 0      // bytes whose loudness is in `rms`
+    private var rms: [Float] = []
+    private var failed = false
+    private var last: Task<Void, Never>?
+    private let frame = Int(DictationPieces.shared.FRAME_BYTES)
+
+    init(context: FieldContext) { self.context = context }
+
+    /// Every half second while listening: sends a piece if the shared rule says to cut.
+    func check(_ c: Capture) {
+        let have = c.size() / frame * frame
+        if have > measured {
+            let d = c.copy(measured, have)
+            d.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+                let s = raw.bindMemory(to: Int16.self)
+                let per = frame / 2
+                for f in 0..<(s.count / per) {
+                    var sum: Double = 0
+                    for i in (f * per)..<((f + 1) * per) { let v = Double(s[i]); sum += v * v }
+                    rms.append(Float((sum / Double(per)).squareRoot()))
+                }
+            }
+            measured = have
+        }
+        let arr = KotlinFloatArray(size: Int32(rms.count))
+        for (i, v) in rms.enumerated() { arr.set(index: Int32(i), value: v) }
+        guard let cut = DictationPieces.shared.cut(rms: arr, from: Int32(sent / frame))?.intValue else { return }
+        let audio = c.copy(sent, cut * frame)
+        sent = cut * frame
+        let i = index
+        index += 1
+        let before = last, ctx = context, id = id
+        last = Task {
+            await before?.value
+            if self.failed { return }
+            let fields = ["session": id, "index": "\(i)", "lang": DictationSettings.shared.language, "style": DictationService.style,
+                          "field": ctx.field, "before": ctx.before,
+                          "words": DictationCleanup.shared.targets(words: DictationService.words).joined(separator: "\n")]
+            let ok = (await Self.post("/api/dictate/piece", fields, audio, timeout: 10))?["ok"] as? Bool == true
+            NSLog("Turnwise dictation: piece %d, %d ms, %@", i, audio.count / 32, ok ? "sent" : "failed")
+            if !ok { self.failed = true }
+        }
+    }
+
+    /// After ✓, with the whole recording: sends the rest. -> the whole text, or nil to send it whole instead.
+    func finish(wav: Data) async -> String? {
+        await last?.value
+        if failed { return nil }
+        let pcm = wav.dropFirst(44)
+        let rest = pcm.count > sent ? Data(pcm.dropFirst(sent)) : Data()
+        guard let json = await Self.post("/api/dictate/finish", ["session": id, "index": "\(index)"], rest,
+                                         timeout: min(30, 10 + Double(rest.count) / 32_000 / 2)) else { return nil }
+        NSLog("Turnwise dictation: server heard: %@", json["raw"] as? String ?? "")
+        NSLog("Turnwise dictation: server wrote in %d pieces: %@ (%d ms after done)", json["pieces"] as? Int ?? 0,
+              json["text"] as? String ?? "", json["ms"] as? Int ?? 0)
+        let text = (json["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    /// A multipart POST with a WAV file; the JSON answer, or nil for anything but 200.
+    static func post(_ path: String, _ fields: [String: String], _ pcm: Data, timeout: TimeInterval) async -> [String: Any]? {
+        guard !DictationService.serverURL.isEmpty, let url = URL(string: DictationService.serverURL + path) else { return nil }
+        let boundary = "turnwise-\(UUID().uuidString)"
+        var body = Data()
+        func add(_ s: String) { body.append(s.data(using: .utf8)!) }
+        for (k, v) in fields where !v.isEmpty { add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n") }
+        add("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+        body.append(Capture.wav(pcm))
+        add("\r\n--\(boundary)--\r\n")
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        req.httpMethod = "POST"
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        guard let (data, resp) = try? await URLSession.shared.upload(for: req, from: body) else { return nil }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code != 200 { NSLog("Turnwise dictation: %@ answered %d", path, code); return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 }

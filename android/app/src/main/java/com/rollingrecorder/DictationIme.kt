@@ -102,6 +102,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -164,6 +165,9 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     /** Bumped by every new dictation and every cancel, so a cancelled one never types anything late. */
     private var generation = 0
     private var autoStop: kotlinx.coroutines.Job? = null
+    /** With Turnwise AI on, the dictation so far goes to the server in pieces while you talk. */
+    private var pieces: Pieces? = null
+    private var pieceTick: kotlinx.coroutines.Job? = null
     /** Whether the keyboard is on screen, i.e. whether there is still a field to type into. */
     private var shown = false
 
@@ -248,6 +252,12 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         r.start()
         phase = Phase.LISTENING
         startedAt = System.currentTimeMillis()
+        if (settings.engine == "server") {
+            val ctx = context()
+            val p = Pieces(ctx, styleFor(ctx))
+            pieces = p
+            pieceTick = scope.launch { while (true) { delay(500); p.check(c) } }
+        }
         // Like Wispr Flow, a dictation ends by itself after five minutes.
         autoStop = scope.launch { delay(300_000); done() }
     }
@@ -258,6 +268,8 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         val r = recog ?: return
         capture = null; recog = null
         autoStop?.cancel()
+        pieceTick?.cancel()
+        val p = pieces; pieces = null
         val pcm = c.stop()
         Log.i(TAG, "audio: ${pcm.size / 32} ms")
         phase = Phase.WORKING
@@ -266,13 +278,14 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         val style = styleFor(ctx)
         val g = ++generation
         scope.launch {
+            // The server and the phone's own recogniser at the same time; the phone's text is the fallback.
+            val fromServer = if (settings.engine == "server" && pcm.size > 3200) async(Dispatchers.IO) {
+                // Sent in pieces while you talked: only the rest is left. If anything went wrong, send it whole.
+                p?.takeIf { it.index > 0 }?.finish(pcm) ?: server(pcm, ctx, style)
+            } else null
             val heard = r.finish()           // the phone's own text, after it has heard the end
-            var text: String? = null
-            var from = "phone"
-            if (settings.engine == "server" && pcm.size > 3200) {
-                text = withContext(Dispatchers.IO) { server(pcm, ctx, style) }
-                if (text != null) from = "server"
-            }
+            var text: String? = fromServer?.await()
+            val from = if (text != null) "server" else "phone"
             if (text == null) text = if (settings.language.startsWith("hi")) Hinglish.latin(heard) else heard
             if (g == generation && settings.engine == "server" && from == "phone") engine = "fallback"
             if (g != generation) return@launch          // cancelled while it was being written
@@ -315,6 +328,7 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
     fun cancel() {
         generation++
         autoStop?.cancel()
+        pieceTick?.cancel(); pieces = null      // the server forgets an unfinished session by itself
         capture?.stop(); capture = null
         recog?.cancel(); recog = null
         phase = Phase.IDLE; live = ""; level = 0f
@@ -379,11 +393,85 @@ class DictationIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwn
         return DictationContext(before, if (app != null && field in setOf("message", "text")) "$field in $app" else field)
     }
 
+    // MARK: pieces
+
+    /**
+     * One dictation sent to the server in pieces, cut at pauses while you talk (docs/specs/dictation-endpoint.md,
+     * "In pieces"), so after ✓ only the last few seconds are left to transcribe and tidy. Sent one at a time, in order.
+     */
+    private inner class Pieces(val ctx: DictationContext, val style: String) {
+        val id = java.util.UUID.randomUUID().toString()
+        var index = 0
+        private var sent = 0                    // bytes of audio already sent
+        private var measured = 0                // bytes whose loudness is in [rms]
+        private val rms = ArrayList<Float>()
+        @Volatile private var failed = false
+        private var last: kotlinx.coroutines.Job? = null
+
+        /** Every half second while listening: sends a piece if the shared rule says to cut. */
+        fun check(c: MicCapture) {
+            val have = c.size() / DictationPieces.FRAME_BYTES * DictationPieces.FRAME_BYTES
+            if (have > measured) {
+                DictationPieces.frames(c.copy(measured, have), 0, have - measured).forEach { rms.add(it) }
+                measured = have
+            }
+            val cut = DictationPieces.cut(rms.toFloatArray(), sent / DictationPieces.FRAME_BYTES) ?: return
+            val audio = c.copy(sent, cut * DictationPieces.FRAME_BYTES)
+            sent = cut * DictationPieces.FRAME_BYTES
+            val i = index++
+            val before = last
+            last = scope.launch(Dispatchers.IO) {
+                before?.join()
+                if (failed) return@launch
+                val fields = mutableListOf("session" to id, "index" to "$i", "lang" to settings.language, "style" to style,
+                    "field" to ctx.field, "before" to ctx.before, "words" to DictationCleanup.targets(settings.words).joinToString("\n"))
+                val ok = post("/api/dictate/piece", fields, audio, 10_000)?.optBoolean("ok") == true
+                Log.i(TAG, "piece $i: ${audio.size / 32} ms, ${if (ok) "sent" else "failed"}")
+                if (!ok) failed = true
+            }
+        }
+
+        /** After ✓: the rest of the audio. -> the whole text, or null to send it whole instead. */
+        suspend fun finish(pcm: ByteArray): String? {
+            last?.join()
+            if (failed) return null
+            val rest = pcm.copyOfRange(minOf(sent, pcm.size), pcm.size)
+            val json = post("/api/dictate/finish", listOf("session" to id, "index" to "$index"), rest,
+                minOf(30_000, 10_000 + rest.size / 32 / 2)) ?: return null
+            Log.i(TAG, "server heard: ${json.optString("raw")}")
+            Log.i(TAG, "server wrote in ${json.optInt("pieces")} pieces: ${json.optString("text")} (${json.optInt("ms")} ms after ✓)")
+            return json.optString("text").ifBlank { null }
+        }
+    }
+
+    /** A multipart POST with a WAV file; the JSON answer, or null for anything but 200. */
+    private fun post(path: String, fields: List<Pair<String, String>>, pcm: ByteArray, timeout: Int): JSONObject? {
+        val base = settings.turnwiseUrl.trimEnd('/')
+        if (!base.startsWith("http")) return null
+        val boundary = "turnwise-" + System.nanoTime()
+        val body = ByteArrayOutputStream()
+        fun w(s: String) = body.write(s.toByteArray())
+        for ((k, v) in fields) if (v.isNotEmpty()) w("--$boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n")
+        w("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+        body.write(wav(pcm))
+        w("\r\n--$boundary--\r\n")
+        return try {
+            val c = URL("$base$path").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"; c.connectTimeout = 3000; c.readTimeout = timeout; c.doOutput = true
+            c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            c.outputStream.use { it.write(body.toByteArray()) }
+            if (c.responseCode == 200) JSONObject(c.inputStream.bufferedReader().readText())
+            else { Log.i(TAG, "$path answered ${c.responseCode}"); null }
+        } catch (e: IOException) {
+            Log.i(TAG, "$path: $e"); null
+        }
+    }
+
     // MARK: server
 
     /** Loads the server's speech model and wakes its language model before the first words arrive. */
     private fun warm() {
-        if (System.currentTimeMillis() - lastWarm < 300_000) return
+        if (System.currentTimeMillis() - lastWarm < 60_000) return
         lastWarm = System.currentTimeMillis()
         val base = settings.turnwiseUrl.trimEnd('/')
         scope.launch(Dispatchers.IO) {
@@ -490,13 +578,19 @@ private fun loudness(pcm: ByteArray, n: Int): Float {
  * [onAudio] is called on the audio thread with each piece of 16 kHz mono 16-bit sound.
  */
 private class MicCapture(private val onAudio: (ByteArray, Int) -> Unit) {
-    private val pcm = ByteArrayOutputStream()
+    private val lock = Any()
+    private var pcm = ByteArray(16000 * 2 * 30)
+    private var size = 0
     private var rec: AudioRecord? = null
     @Volatile private var running = false
     private var borrowed = false
 
     private fun add(b: ByteArray, n: Int) {
-        synchronized(pcm) { pcm.write(b, 0, n) }
+        synchronized(lock) {
+            if (size + n > pcm.size) pcm = pcm.copyOf(maxOf(pcm.size * 2, size + n))
+            System.arraycopy(b, 0, pcm, size, n)
+            size += n
+        }
         onAudio(b, n)
     }
 
@@ -530,8 +624,14 @@ private class MicCapture(private val onAudio: (ByteArray, Int) -> Unit) {
         if (borrowed) RecordingEngine.tap = null
         rec?.let { runCatching { it.stop() }; it.release() }
         rec = null
-        return synchronized(pcm) { pcm.toByteArray() }
+        return synchronized(lock) { pcm.copyOf(size) }
     }
+
+    /** How many bytes have been heard so far. */
+    fun size() = synchronized(lock) { size }
+
+    /** A copy of the bytes from [from] to [to] (each clamped to what has been heard). */
+    fun copy(from: Int, to: Int): ByteArray = synchronized(lock) { pcm.copyOfRange(minOf(from, size), minOf(to, size)) }
 }
 
 /**
