@@ -69,7 +69,9 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
             Pill("Hinglish", language == "hi-IN") { language = "hi-IN"; DictationSettings.language = "hi-IN" }
         }
         Text(
-            if (language == "hi-IN") "Hindi and English mixed. Hindi words stay as you said them, written in English letters."
+            if (engine == "server") "For this phone's own recogniser, when Turnwise AI can't be reached. Turnwise AI always " +
+                "understands Hindi and English mixed, and writes Hindi words in English letters."
+            else if (language == "hi-IN") "Hindi and English mixed. Hindi words stay as you said them, written in English letters."
             else "English only. Any Hindi you say may come out translated into English.",
             style = MaterialTheme.typography.bodySmall,
         )
