@@ -53,3 +53,12 @@ Anything other than a 200 with a `text` string counts as a failure and the phone
 - **Warm models.** The pipeline unloads the speech model when idle and takes about 20 seconds to load it again, which is longer than the app waits. While dictation is in use, both models need to stay loaded, or this route needs small models of its own kept loaded.
 - **Hinglish in Latin script.** Hindi words come back written in English letters ("kal meeting hai"), not Devanagari, the same as the meeting transcripts.
 - **Nothing kept.** Dictation is not a note. Don't save the audio, the text, `before` or `words`, and don't list any of it in the notes.
+
+## In pieces, while you talk
+
+A long dictation would otherwise wait until ✓ for all its work: about 20 s for a 35 s email draft, most of it the clean-up writing the text out again. So the phone also sends it in pieces, cut at pauses, and the server works on each while the person keeps talking.
+
+- `POST /api/dictate/piece`: `session` (a random id the phone makes), `index` (0, 1, 2, …), `file`, and the same `lang`, `style`, `field`, `before` and `words` as above. Answers `{"ok": true}` at once. Each piece is transcribed, then cleaned up as the continuation of the pieces before it.
+- `POST /api/dictate/finish`: `session`, `index` (the last piece's), `file` (the audio after the last cut, possibly empty). Waits for every piece and answers like `/api/dictate`, plus `pieces`.
+
+Finish answers `409` when a piece went missing, the GPU was busy, or the server restarted mid-dictation. The phone then sends the whole recording to `/api/dictate`, and after that falls back to its own text. Sessions live in memory only and go after ten minutes. A dictation too short to be cut simply uses `/api/dictate`.
