@@ -7,7 +7,7 @@ import { Budget, OverBudget, sttCost, llmCost, tokens, RATES } from "./budget"
 import { SYSTEM, request, plausible, latinise } from "./dictation"
 import { PAGES } from "./pages"
 
-export interface Env { AI: Ai; DB: D1Database; STT_MODEL: string; LLM_MODEL: string; DAY_BUDGET: string; DEVICE_BUDGET: string }
+export interface Env { AI: Ai; DB: D1Database; ASSETS: Fetcher; STT_MODEL: string; LLM_MODEL: string; DAY_BUDGET: string; DEVICE_BUDGET: string }
 
 const KEEP_DAYS = 7
 const MAX_UPLOAD_BYTES = 6 * 1024 * 1024, MAX_UPLOAD_SECONDS = 5 * 60, MAX_DICTATION_SECONDS = 120
@@ -62,7 +62,18 @@ async function route(req: Request, env: Env): Promise<Response> {
     case "GET /search": return json(search(await allNotes(c), url.searchParams.get("q") ?? ""))
     case "GET /notes/:": return json(fullOf(await findNote(c, p[2])))
     case "GET /notes/:md": return new Response(markdown(await findNote(c, p[2])), { headers: { "content-type": "text/markdown; charset=utf-8" } })
-    case "GET /notes/:audio": throw new HttpError(404, "The demo keeps no audio")
+    case "GET /notes/:audio": {
+      // Only the example notes have audio (voiced on a Mac); recordings people upload are not kept.
+      if (!NOTES.some(n => n.id === p[2])) throw new HttpError(404, "The demo keeps no audio of your recordings")
+      // The iPhone player asks for byte ranges and won't play an answer that ignores them.
+      const all = new Uint8Array(await (await env.ASSETS.fetch(new Request(`${url.origin}/audio/${p[2]}.m4a`))).arrayBuffer())
+      const head = { "content-type": "audio/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=86400" }
+      const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "")
+      if (!r || (!r[1] && !r[2])) return new Response(all, { headers: head })
+      const start = r[1] ? Number(r[1]) : Math.max(0, all.length - Number(r[2])), end = r[1] && r[2] ? Math.min(Number(r[2]), all.length - 1) : all.length - 1
+      if (start > end || start >= all.length) return new Response(null, { status: 416, headers: { "content-range": `bytes */${all.length}` } })
+      return new Response(all.subarray(start, end + 1), { status: 206, headers: { ...head, "content-range": `bytes ${start}-${end}/${all.length}` } })
+    }
     case "PATCH /notes/:": return json(fullOf(await patchNote(c, p[2], await req.json())))
     case "DELETE /notes/:": await ownNote(c, p[2]); await env.DB.prepare("DELETE FROM notes WHERE id = ? AND device = ?").bind(p[2], device).run(); return json({ ok: true })
     case "POST /notes/:retranscribe": throw new HttpError(403, "Not available in the demo")

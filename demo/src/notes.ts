@@ -1,4 +1,7 @@
 // Made-up meetings for the demo. Every name, company and number here is invented.
+// Their audio is made by scripts/make-audio.py, which also writes where each line starts in it.
+
+import TIMES from "./audio-times.json" with { type: "json" }
 
 type Seg = [start: number, end: number, speaker: string, hinglish: string, english?: string]
 
@@ -11,6 +14,8 @@ export interface DemoNote {
 
 function note(id: string, title: string, created: string, folder: string, speakers: Record<string, string | null>,
               summary: string, segs: Seg[], actions: [string | null, string][]): DemoNote {
+  const at = (TIMES as unknown as Record<string, [number, number][]>)[id]
+  if (at) segs = segs.map((s, i) => [at[i][0], at[i][1], s[2], s[3], s[4]] as Seg)
   return {
     id, title, created, folder, duration: segs[segs.length - 1][1], speakers, summary,
     segments: segs.map(([start, end, speaker, hinglish, english]) => ({

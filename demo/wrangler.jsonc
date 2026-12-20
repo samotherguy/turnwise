@@ -8,6 +8,7 @@
   "compatibility_date": "2026-09-01",
   "workers_dev": true,
   "ai": { "binding": "AI" },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
   "d1_databases": [
     // database_id comes from `wrangler d1 create turnwise-demo`; it is not a secret.
     { "binding": "DB", "database_name": "turnwise-demo", "database_id": "a6d70f18-abd1-48fd-95cd-b11a514cc418" }
