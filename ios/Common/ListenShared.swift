@@ -13,12 +13,13 @@ enum ListenShared {
     /// Whether the listener is on, kept as a one-byte file in the App Group folder. Not UserDefaults:
     /// the widget extension stays alive between redraws and kept reading its own stale copy.
     static var listening: Bool {
-        get { (try? Data(contentsOf: listeningFile))?.first == UInt8(ascii: "1") }
-        set { try? Data([UInt8(ascii: newValue ? "1" : "0")]).write(to: listeningFile, options: .atomic) }
+        get { listeningFile.flatMap { try? Data(contentsOf: $0) }?.first == UInt8(ascii: "1") }
+        set { if let f = listeningFile { try? Data([UInt8(ascii: newValue ? "1" : "0")]).write(to: f, options: .atomic) } }
     }
 
-    private static var listeningFile: URL {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)!.appendingPathComponent("listening")
+    /// nil if the App Group isn't there (an unsigned build): the widget then just shows "off", rather than the app crashing at launch.
+    private static var listeningFile: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("listening")
     }
 
     /// Leaves a start request for the app to pick up when it next comes to the front.
