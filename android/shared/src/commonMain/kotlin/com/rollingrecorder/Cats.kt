@@ -103,7 +103,7 @@ fun Duo(mood: Mood, modifier: Modifier = Modifier, celebrate: Any? = null, capti
     val art = rememberCatArt()
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(Modifier.fillMaxWidth().aspectRatio(168f / 60f).pointerInput(Unit) { detectTapGestures { taps++ } }) {
-            scale(size.width / 168f, size.height / 60f, pivot = Offset.Zero) { if (art != null) drawSprites(m, t, art) else drawDuo(m, t) }
+            scale(size.width / 168f, size.height / 60f, pivot = Offset.Zero) { if (art == null) drawDuo(m, t) else if (art.isNotEmpty()) drawSprites(m, t, art) }
         }
         if (caption) Text(MOOD_CAPTIONS.getValue(m), style = MaterialTheme.typography.bodySmall, color = Mist, modifier = Modifier.padding(top = 4.dp))
     }
@@ -111,7 +111,8 @@ fun Duo(mood: Mood, modifier: Modifier = Modifier, celebrate: Any? = null, capti
 
 // ---------- rendered sprites (assets/cats/*.png, made by ~/cats-art/gen.py) ----------
 
-/** The generated renders, keyed "<cat>_<pose>[_blink|_meow]". Null when the platform has none; the drawn cats stand in. */
+/** The generated renders, keyed "<cat>_<pose>[_blink|_meow]". Null when the platform has none; the drawn cats stand in.
+ *  Empty while they are still loading: nothing is drawn until they arrive. */
 @Composable
 expect fun rememberCatArt(): Map<String, ImageBitmap>?
 
