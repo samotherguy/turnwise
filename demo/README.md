@@ -5,9 +5,9 @@ A small stand-in for the Turnwise server, on Cloudflare Workers, so people can t
 It answers the parts of the API the apps use:
 
 - **Notes.** Four made-up meetings in [`src/notes.ts`](src/notes.ts), with audio in `public/audio/` made by [`scripts/make-audio.py`](scripts/make-audio.py). They are read-only.
-- **Uploads.** A recording sent from the app is transcribed by Whisper on Workers AI and tidied by a small Llama model. There are no speakers and no Hinglish rewrite, which is the main gap from the real thing.
+- **Uploads.** A recording sent from the app is transcribed by Whisper on Workers AI and tidied by Gemma 4 (26B). There are no speakers and no Hinglish rewrite, which is the main gap from the real thing.
 - **Ask.** Answers from the demo notes and your own uploads, with the turns it used.
-- **Dictation.** The `/api/dictate` routes the keyboards call, as in [`docs/specs/dictation-endpoint.md`](../docs/specs/dictation-endpoint.md).
+- **Dictation.** The `/api/dictate` routes the keyboards call, Fix, spoken edits and learning from your edits included (pieces sent while you talk are not: the phones send the recording whole), as in [`docs/specs/dictation-endpoint.md`](../docs/specs/dictation-endpoint.md).
 - **Pages.** `/privacy` and `/support`, linked from the store listings.
 
 ## What it keeps

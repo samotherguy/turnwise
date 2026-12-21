@@ -2,9 +2,17 @@
 // Costs are estimated from Cloudflare's published rates before each call, and charged after it, to the whole
 // demo, to the device and to the IP address (a device id is easy to fake, an address less so).
 
-export const RATES = {
-  sttPerMinute: 46.63,                 // whisper-large-v3-turbo
-  llmIn: 4119 / 1e6, llmOut: 34868 / 1e6, // llama-3.1-8b-instruct-fp8-fast, per token
+// A neuron is $0.011 per 1,000, so $1 per million tokens is 90,909 neurons per million.
+const LLM_RATES: Record<string, { llmIn: number; llmOut: number }> = {
+  "@cf/google/gemma-4-26b-a4b-it": { llmIn: 9091 / 1e6, llmOut: 27273 / 1e6 },        // $0.10 / $0.30 per million
+  "@cf/meta/llama-3.1-8b-instruct-fp8-fast": { llmIn: 4119 / 1e6, llmOut: 34868 / 1e6 },
+}
+
+export const RATES = { sttPerMinute: 46.63, ...LLM_RATES["@cf/google/gemma-4-26b-a4b-it"] } // whisper-large-v3-turbo
+
+/** Call once per request with the configured model, so the estimates follow it. Unknown models are charged as the dearer of the two. */
+export function useModel(model: string) {
+  Object.assign(RATES, LLM_RATES[model] ?? { llmIn: 9091 / 1e6, llmOut: 34868 / 1e6 })
 }
 
 export const sttCost = (seconds: number) => RATES.sttPerMinute * Math.max(seconds, 1) / 60
