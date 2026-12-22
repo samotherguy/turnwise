@@ -56,7 +56,7 @@ xcodebuild -project ios/Turnwise.xcodeproj -scheme Turnwise -destination 'platfo
 
 A separate menu bar app (`Mac/`, scheme `TurnwiseMac`, macOS 26 on Apple silicon). Hold Right Option and talk, and the text lands at the cursor in any app. Tap the key twice to keep listening without holding it, and once more to finish; Esc cancels. To change what it wrote, say so ("change Friday to Monday", with Turnwise AI), or hold Shift as well and say what to change: that works on the selected text, or what it just wrote, or the whole box. ⌘Z undoes it. It asks for Microphone, and for Accessibility, which it needs to notice the key and to paste.
 
-The recorder, the recogniser and the server calls are the iPhone's (`Turnwise/DictationEngine.swift`). The clean-up rules are the phones' Kotlin, built for the Mac by `../android/mac`. It pastes through the clipboard and puts back what was there. Debug builds can be tested without hands; see `Mac/DebugHooks.swift`.
+The recorder, the recogniser and the server calls are the iPhone's (`Turnwise/DictationEngine.swift`). The clean-up rules are the phones' Kotlin, built for the Mac by `../android/mac`. It pastes through the clipboard and puts back what was there. Debug builds can be tested without hands; see `Mac/DebugHooks.swift`. `Mac/release.sh` makes the signed and notarized download; it needs a Developer ID Application certificate in the keychain.
 
 ## Testing on the simulator
 
