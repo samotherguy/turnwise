@@ -8,21 +8,31 @@
 
 /* Begin PBXBuildFile section */
 		0CD4A30E8CAE5C6A99AEBD40 /* ramona_alert.png in Resources */ = {isa = PBXBuildFile; fileRef = 17D1B511D9E25CC311ED61F9 /* ramona_alert.png */; };
+		0E2CB67A00A159A0676C0D51 /* DictationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8E8FE0DDA0B1E2429218EB2 /* DictationEngine.swift */; };
 		0F7D7BF9C3E9138944E3684C /* TurnwiseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45EB615FD085419932D1B469 /* TurnwiseApp.swift */; };
 		1BC0B83EFFA3715B6BCEB59D /* frito_sit_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 592FF5278F66AD90B3576693 /* frito_sit_blink.png */; };
+		1EBAE7E6E677333C9D3A157E /* cats in Resources */ = {isa = PBXBuildFile; fileRef = BEFA23F6E602E6CE9F64C97B /* cats */; };
 		265FB71A400FFC774F84F9A5 /* ramona_sit_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 476EB8E0049604AFA800E4AE /* ramona_sit_blink.png */; };
+		278303FC5B832581209610A0 /* DebugHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EB7062BEAF7A7D44EE16B09 /* DebugHooks.swift */; };
 		28F466F3339403F0E15EE75E /* ListenActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7043BCDA917F7B79662E2A32 /* ListenActivity.swift */; };
 		293CD6CDD0CBB72FD9DAD61D /* DictationFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = C224AE706A97BBF4508D3BED /* DictationFix.swift */; };
 		4799E0F173ACE3387CF9B993 /* DictationFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = C224AE706A97BBF4508D3BED /* DictationFix.swift */; };
 		48252EEAE4A0A20933DB6FBD /* frito_alert.png in Resources */ = {isa = PBXBuildFile; fileRef = E8924F99B6B1F33AAB19A560 /* frito_alert.png */; };
 		48773D4AAB29E7242FC19AEF /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
+		49DF6E412922F7941F55CA04 /* Hotkey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BCBA1EA1FFB9357F77C75DE /* Hotkey.swift */; };
 		4A14E2294B2351321EC506A1 /* ListenWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46299D8277481BD8D341304 /* ListenWidget.swift */; };
+		4A7F432A7FD10D56FFFBD45E /* MacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 152FFFF326831612F0288E02 /* MacApp.swift */; };
+		4BEE9DEF6DD4538F4F6777CF /* Pill.swift in Sources */ = {isa = PBXBuildFile; fileRef = F532ECEF34B2C2979CF20A75 /* Pill.swift */; };
 		4C5DD228A14695657E2007CF /* frito_sit.png in Resources */ = {isa = PBXBuildFile; fileRef = DBFEE6A18E1F46A771263714 /* frito_sit.png */; };
 		4D271435B65329FB6DE93444 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 339FB18C590AF5BE7E2CA800 /* Assets.xcassets */; };
 		4F1897E63CCF1F2E447EE613 /* ListenShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1F3886349E597331449072 /* ListenShared.swift */; };
+		51C3299FC4E4BD3C89CF3DFA /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5252EED5162E171FCD271739 /* SettingsView.swift */; };
 		575331139E5E13ACE0F3CF8E /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28EED01C588E2BC551E8E46 /* Dictation.swift */; };
 		58EF68FD3CD7618A81782C7B /* frito_alert_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 8645704051437AF4F0F57D9F /* frito_alert_blink.png */; };
+		59F6C8BA9E1CA8FB7EF5010C /* TextField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E2B0625378ECDB05E04F840 /* TextField.swift */; };
 		86DA19EB9AAC3A4BA5FCC5D7 /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
+		8769D2AB43FE58DB93AC9849 /* MacSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF644302545FA7D85456DAE /* MacSettings.swift */; };
+		8A6F4D34B5A22600F99C8922 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CE7EF98DC12576B51FD9B8A0 /* Assets.xcassets */; };
 		8BABE323C37D4875A85B3B37 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC716AE9A92DBB0CA3665093 /* KeyboardViewController.swift */; };
 		8C8C2A870570052293847792 /* cats in Resources */ = {isa = PBXBuildFile; fileRef = BEFA23F6E602E6CE9F64C97B /* cats */; };
 		8CC8A4A18D547067980292F5 /* DictationShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */; };
@@ -41,6 +51,9 @@
 		D666D5AFA296D4529E91C1DB /* DictationFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = C224AE706A97BBF4508D3BED /* DictationFix.swift */; };
 		D7FCF57F9D3D2A64AB2A3CBD /* frito_think_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 4BD99A8AF98263F39D7934A7 /* frito_think_blink.png */; };
 		D8CB875ADBA46BBF0B6825D9 /* TurnwiseWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DEEE7435699EEC00B89E69EE /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
+		EA31CFEB92DA22E695B3E720 /* DictationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8E8FE0DDA0B1E2429218EB2 /* DictationEngine.swift */; };
+		F8BFC17ED63A3C4E9D9F9608 /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F78EAA58B0C48598DA29B1 /* Dictation.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -78,36 +91,49 @@
 /* Begin PBXFileReference section */
 		008BD9041CF6E66C430E1135 /* Keyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Keyboard.entitlements; sourceTree = "<group>"; };
 		0559D94F65DE73B220B60351 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		07F78EAA58B0C48598DA29B1 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
+		152FFFF326831612F0288E02 /* MacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacApp.swift; sourceTree = "<group>"; };
 		15DD6D00E5F6BFFE39A21729 /* ramona_think_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_think_blink.png; sourceTree = "<group>"; };
 		17D1B511D9E25CC311ED61F9 /* ramona_alert.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_alert.png; sourceTree = "<group>"; };
 		217AD16C71FDC38659BFF8DD /* Turnwise.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Turnwise.entitlements; sourceTree = "<group>"; };
 		275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationWelcome.swift; sourceTree = "<group>"; };
 		2A1473C8A9CF4164D4A33614 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		2E2B0625378ECDB05E04F840 /* TextField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextField.swift; sourceTree = "<group>"; };
 		339FB18C590AF5BE7E2CA800 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		45EB615FD085419932D1B469 /* TurnwiseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurnwiseApp.swift; sourceTree = "<group>"; };
 		476EB8E0049604AFA800E4AE /* ramona_sit_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_sit_blink.png; sourceTree = "<group>"; };
 		4BD99A8AF98263F39D7934A7 /* frito_think_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_think_blink.png; sourceTree = "<group>"; };
 		4C84430435AC4BD6507159D5 /* KeyboardConfig.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = KeyboardConfig.xcconfig; sourceTree = "<group>"; };
+		5252EED5162E171FCD271739 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		542E73C562763EFAB7CC2F99 /* TurnwiseMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TurnwiseMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		592FF5278F66AD90B3576693 /* frito_sit_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_sit_blink.png; sourceTree = "<group>"; };
 		6D122DED295DA09348B0A42E /* ramona_alert_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_alert_blink.png; sourceTree = "<group>"; };
 		7043BCDA917F7B79662E2A32 /* ListenActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenActivity.swift; sourceTree = "<group>"; };
 		78F37C4318CD03EB0E01297D /* TurnwiseKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TurnwiseKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		7C6F116E22765872D2EC1F2C /* ramona_think.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_think.png; sourceTree = "<group>"; };
 		7DA0F916AC4DF71519FF2731 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		7EB7062BEAF7A7D44EE16B09 /* DebugHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugHooks.swift; sourceTree = "<group>"; };
 		8645704051437AF4F0F57D9F /* frito_alert_blink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_alert_blink.png; sourceTree = "<group>"; };
+		8BCBA1EA1FFB9357F77C75DE /* Hotkey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hotkey.swift; sourceTree = "<group>"; };
 		8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationShared.swift; sourceTree = "<group>"; };
 		9D6A4A8C8A8D72101C1F826B /* WidgetConfig.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WidgetConfig.xcconfig; sourceTree = "<group>"; };
 		B4253B2B0382648A6A3AD23D /* Turnwise.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Turnwise.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BA64F4742D2F72C874E0EEE4 /* ramona_sit.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_sit.png; sourceTree = "<group>"; };
 		BD21E3950B77172C377926FA /* Widget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Widget.entitlements; sourceTree = "<group>"; };
+		BDF644302545FA7D85456DAE /* MacSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSettings.swift; sourceTree = "<group>"; };
 		BEFA23F6E602E6CE9F64C97B /* cats */ = {isa = PBXFileReference; lastKnownFileType = folder; name = cats; path = ../android/app/src/main/assets/cats; sourceTree = SOURCE_ROOT; };
 		C224AE706A97BBF4508D3BED /* DictationFix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationFix.swift; sourceTree = "<group>"; };
 		C28EED01C588E2BC551E8E46 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
+		CE7EF98DC12576B51FD9B8A0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TurnwiseWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D8E8FE0DDA0B1E2429218EB2 /* DictationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationEngine.swift; sourceTree = "<group>"; };
 		DBFEE6A18E1F46A771263714 /* frito_sit.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_sit.png; sourceTree = "<group>"; };
 		DEC2E0897A364D9B408D5D48 /* frito_think.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_think.png; sourceTree = "<group>"; };
 		E8924F99B6B1F33AAB19A560 /* frito_alert.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_alert.png; sourceTree = "<group>"; };
+		E89AA793ED083CECF24CF762 /* Mac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Mac.entitlements; sourceTree = "<group>"; };
+		ECC82BE8440DDCB0149B6C64 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		F46299D8277481BD8D341304 /* ListenWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenWidget.swift; sourceTree = "<group>"; };
+		F532ECEF34B2C2979CF20A75 /* Pill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pill.swift; sourceTree = "<group>"; };
 		F8ABE1B6E1811CBB14E68065 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FC1F3886349E597331449072 /* ListenShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenShared.swift; sourceTree = "<group>"; };
 		FC716AE9A92DBB0CA3665093 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
@@ -142,6 +168,7 @@
 			children = (
 				339FB18C590AF5BE7E2CA800 /* Assets.xcassets */,
 				C28EED01C588E2BC551E8E46 /* Dictation.swift */,
+				D8E8FE0DDA0B1E2429218EB2 /* DictationEngine.swift */,
 				275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */,
 				7DA0F916AC4DF71519FF2731 /* Info.plist */,
 				217AD16C71FDC38659BFF8DD /* Turnwise.entitlements */,
@@ -157,6 +184,7 @@
 				4F70EA4C9A34D41D1B22029C /* Common */,
 				29ECFA35EB6ADBABCB16B348 /* ios */,
 				27296227D94178B41B63790C /* Keyboard */,
+				8AC61A1D534888F6F2C16812 /* Mac */,
 				2B23CB8BEE1D8A4CAC1773C5 /* Turnwise */,
 				821C4AAEA4F6614255F0CC95 /* Widget */,
 				6A397D4CA8CBA26C4293CAC4 /* Products */,
@@ -180,6 +208,7 @@
 			children = (
 				B4253B2B0382648A6A3AD23D /* Turnwise.app */,
 				78F37C4318CD03EB0E01297D /* TurnwiseKeyboard.appex */,
+				542E73C562763EFAB7CC2F99 /* TurnwiseMac.app */,
 				D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */,
 			);
 			name = Products;
@@ -193,6 +222,24 @@
 				BD21E3950B77172C377926FA /* Widget.entitlements */,
 			);
 			path = Widget;
+			sourceTree = "<group>";
+		};
+		8AC61A1D534888F6F2C16812 /* Mac */ = {
+			isa = PBXGroup;
+			children = (
+				CE7EF98DC12576B51FD9B8A0 /* Assets.xcassets */,
+				7EB7062BEAF7A7D44EE16B09 /* DebugHooks.swift */,
+				07F78EAA58B0C48598DA29B1 /* Dictation.swift */,
+				8BCBA1EA1FFB9357F77C75DE /* Hotkey.swift */,
+				ECC82BE8440DDCB0149B6C64 /* Info.plist */,
+				E89AA793ED083CECF24CF762 /* Mac.entitlements */,
+				152FFFF326831612F0288E02 /* MacApp.swift */,
+				BDF644302545FA7D85456DAE /* MacSettings.swift */,
+				F532ECEF34B2C2979CF20A75 /* Pill.swift */,
+				5252EED5162E171FCD271739 /* SettingsView.swift */,
+				2E2B0625378ECDB05E04F840 /* TextField.swift */,
+			);
+			path = Mac;
 			sourceTree = "<group>";
 		};
 		E97008DCD8AABE45583C6B06 /* Cats */ = {
@@ -217,6 +264,25 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		2855F11032B65CB81E2C707E /* TurnwiseMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 76F0290D1B197A8607879DEA /* Build configuration list for PBXNativeTarget "TurnwiseMac" */;
+			buildPhases = (
+				5AFE5A70D30BBD8949F5FF94 /* Build shared Kotlin rules */,
+				D847EF622AD65FE2BDBF34A0 /* Sources */,
+				3D60D8B0B59D6CF01EC23B06 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TurnwiseMac;
+			packageProductDependencies = (
+			);
+			productName = TurnwiseMac;
+			productReference = 542E73C562763EFAB7CC2F99 /* TurnwiseMac.app */;
+			productType = "com.apple.product-type.application";
+		};
 		42D567CA117355ED06DFA802 /* TurnwiseWidget */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 2B1F21806A5B61A4CA1E45FB /* Build configuration list for PBXNativeTarget "TurnwiseWidget" */;
@@ -284,6 +350,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					2855F11032B65CB81E2C707E = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
 					42D567CA117355ED06DFA802 = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
@@ -315,6 +385,7 @@
 				575BEE7B04355BCAB5C16742 /* Turnwise */,
 				42D567CA117355ED06DFA802 /* TurnwiseWidget */,
 				B80BEBF53FEAA7D46CC9646F /* TurnwiseKeyboard */,
+				2855F11032B65CB81E2C707E /* TurnwiseMac */,
 			);
 		};
 /* End PBXProject section */
@@ -336,6 +407,15 @@
 				265FB71A400FFC774F84F9A5 /* ramona_sit_blink.png in Resources */,
 				CFAFE5EF5DF22E79DCE5DB42 /* ramona_think.png in Resources */,
 				D3426AE4677FDDD2F365821B /* ramona_think_blink.png in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3D60D8B0B59D6CF01EC23B06 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8A6F4D34B5A22600F99C8922 /* Assets.xcassets in Resources */,
+				1EBAE7E6E677333C9D3A157E /* cats in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -369,6 +449,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "# The same gitignored file the Android build reads; only the two addresses are copied into the app.\n# Their own files, not Info.plist: Xcode may reprocess Info.plist after this phase.\nprops=\"$SRCROOT/../android/local.properties\"\nres=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nif [ \"$TURNWISE_STORE\" = YES ]; then\n  # Store build: none of your addresses go in; it opens on the public demo (demo/ in this repo).\n  printf '%s' \"https://turnwise-demo.tutp.workers.dev\" > \"$res/turnwise-url.txt\"\n  printf '' > \"$res/waker-url.txt\"\nelse\n  for key in turnwise waker; do\n    url=$(grep -E \"^$key\\.url=\" \"$props\" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]')\n    printf '%s' \"${url%/}\" > \"$res/$key-url.txt\"\n  done\nfi\n";
+		};
+		5AFE5A70D30BBD8949F5FF94 /* Build shared Kotlin rules */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build shared Kotlin rules";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "cd \"$SRCROOT/../android\"\n[ -d \"$JAVA_HOME\" ] || export JAVA_HOME=$(/usr/libexec/java_home -v 17 2>/dev/null || echo /opt/homebrew/opt/openjdk@17)\n[ -d \"$ANDROID_HOME\" ] || export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools\n./gradlew :mac:link${CONFIGURATION}FrameworkMacosArm64\n";
 		};
 		5F678CEA45C85541C6829554 /* Build shared Kotlin framework */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -411,12 +510,30 @@
 			files = (
 				575331139E5E13ACE0F3CF8E /* Dictation.swift in Sources */,
 				48773D4AAB29E7242FC19AEF /* DictationCleanup.swift in Sources */,
+				0E2CB67A00A159A0676C0D51 /* DictationEngine.swift in Sources */,
 				293CD6CDD0CBB72FD9DAD61D /* DictationFix.swift in Sources */,
 				CAEE9EF6C704C811ECB0D39F /* DictationShared.swift in Sources */,
 				D3DAC5BAFC25E7949D8E4724 /* DictationWelcome.swift in Sources */,
 				8E83983C205B0225EE8C1226 /* ListenActivity.swift in Sources */,
 				C7CDC7955C20E1FC1D3209CF /* ListenShared.swift in Sources */,
 				0F7D7BF9C3E9138944E3684C /* TurnwiseApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D847EF622AD65FE2BDBF34A0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				278303FC5B832581209610A0 /* DebugHooks.swift in Sources */,
+				F8BFC17ED63A3C4E9D9F9608 /* Dictation.swift in Sources */,
+				DEEE7435699EEC00B89E69EE /* DictationCleanup.swift in Sources */,
+				EA31CFEB92DA22E695B3E720 /* DictationEngine.swift in Sources */,
+				49DF6E412922F7941F55CA04 /* Hotkey.swift in Sources */,
+				4A7F432A7FD10D56FFFBD45E /* MacApp.swift in Sources */,
+				8769D2AB43FE58DB93AC9849 /* MacSettings.swift in Sources */,
+				4BEE9DEF6DD4538F4F6777CF /* Pill.swift in Sources */,
+				51C3299FC4E4BD3C89CF3DFA /* SettingsView.swift in Sources */,
+				59F6C8BA9E1CA8FB7EF5010C /* TextField.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -497,7 +614,6 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
@@ -627,7 +743,6 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -649,6 +764,66 @@
 				MARKETING_VERSION = 1.0;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A0D27675651C60B4CFAAD94F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A1473C8A9CF4164D4A33614 /* Config.xcconfig */;
+			buildSettings = {
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Mac/Mac.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				"FRAMEWORK_SEARCH_PATHS[config=Debug]" = "$(SRCROOT)/../android/mac/build/bin/macosArm64/debugFramework";
+				"FRAMEWORK_SEARCH_PATHS[config=Release]" = "$(SRCROOT)/../android/mac/build/bin/macosArm64/releaseFramework";
+				INFOPLIST_FILE = Mac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					Shared,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).mac";
+				PRODUCT_MODULE_NAME = TurnwiseMac;
+				PRODUCT_NAME = "Turnwise Dictation";
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		B689B70A0714F0E88582A79B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A1473C8A9CF4164D4A33614 /* Config.xcconfig */;
+			buildSettings = {
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Mac/Mac.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				"FRAMEWORK_SEARCH_PATHS[config=Debug]" = "$(SRCROOT)/../android/mac/build/bin/macosArm64/debugFramework";
+				"FRAMEWORK_SEARCH_PATHS[config=Release]" = "$(SRCROOT)/../android/mac/build/bin/macosArm64/releaseFramework";
+				INFOPLIST_FILE = Mac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					Shared,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).mac";
+				PRODUCT_MODULE_NAME = TurnwiseMac;
+				PRODUCT_NAME = "Turnwise Dictation";
+				SDKROOT = macosx;
 			};
 			name = Release;
 		};
@@ -707,6 +882,15 @@
 			buildConfigurations = (
 				EF2602A144DD2DE8BA1FDE43 /* Debug */,
 				ECDF501171C1937D1522467C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		76F0290D1B197A8607879DEA /* Build configuration list for PBXNativeTarget "TurnwiseMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A0D27675651C60B4CFAAD94F /* Debug */,
+				B689B70A0714F0E88582A79B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
