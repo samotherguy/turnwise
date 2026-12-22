@@ -76,7 +76,7 @@ fun RecordScreen(server: Server, capture: Capture, snackbar: SnackbarHostState, 
                 openNote(up.id)
                 launch { snackbar.showSnackbar(if (up.duplicate) "Turnwise already had this recording" else "Sent. Turnwise is transcribing it.") }
             } catch (t: Throwable) {
-                error = "Not sent, still on the phone: ${errorText(t)}"
+                error = "Not sent, still on this $thisDevice: ${errorText(t)}"
             } finally {
                 progress = null
             }
@@ -148,7 +148,7 @@ fun RecordScreen(server: Server, capture: Capture, snackbar: SnackbarHostState, 
         }
         error?.let { item { Banner(it, error = true) } }
         if (pending.isNotEmpty()) {
-            item { SectionTitle("On this phone, not sent yet") }
+            item { SectionTitle("On this $thisDevice, not sent yet") }
             items(pending, key = { it.path }) { p ->
                 val sendingThis = progress?.first == p.path
                 Column(

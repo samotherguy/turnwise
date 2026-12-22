@@ -62,7 +62,32 @@ Anything other than a 200 with a `text` string counts as a failure and the phone
 
 A long dictation would otherwise wait until ✓ for all its work: about 20 s for a 35 s email draft, most of it the clean-up writing the text out again. So the phone also sends it in pieces, cut at pauses, and the server works on each while the person keeps talking.
 
-- `POST /api/dictate/piece`: `session` (a random id the phone makes), `index` (0, 1, 2, …), `file`, and the same `lang`, `style`, `field`, `before` and `words` as above. Answers `{"ok": true}` at once. Each piece is transcribed, then cleaned up as the continuation of the pieces before it.
+- `POST /api/dictate/piece`: `session` (a random id the phone makes), `index` (0, 1, 2, …), `file`, and the same `lang`, `style`, `field`, `before` and `words` as above. Answers `{"ok": true}` at once. Each piece is transcribed, then cleaned up as the continuation of the pieces before it. A pause is not always the end of a sentence, so the last sentence of each cleaned piece is held back, without its full stop, and cleaned again with the next piece; only sentences whose end the model has seen are kept as they are. A held-back sentence over 400 characters is kept anyway, so the wait after ✓ stays short.
 - `POST /api/dictate/finish`: `session`, `index` (the last piece's), `file` (the audio after the last cut, possibly empty). Waits for every piece and answers like `/api/dictate`, plus `pieces`.
 
 Finish answers `409` when a piece went missing, the GPU was busy, or the server restarted mid-dictation. The phone then sends the whole recording to `/api/dictate`, and after that falls back to its own text. Sessions live in memory only and go after ten minutes. A dictation too short to be cut simply uses `/api/dictate`.
+
+## Fixing what it typed
+
+After the keyboard types, a Fix button stays up. Tap it and say what went wrong ("it's Qwen not Gwen"). The keyboard remembers everything it typed into the box since the box was empty, so several dictations (talk, ✓, talk, ✓) count as one message and the feedback is about all of it. That memory starts again when the box is emptied or sent, when you move to another box, or after 10 minutes.
+
+- `POST /api/dictate/fix`: `text` (the message as typed), `file` (what you said about it) or `feedback` (the same, as text: the phone sends its own transcript when the server's GPU is taken), and the usual `lang`, `style`, `field`, `words` and `rules`. Answers `{"text", "feedback", "lessons", "ms"}`, or `503` when the models can't do it now.
+- `text` is the whole message with only the asked-for changes. The keyboard swaps it in if what it typed is still right before the cursor; if you edited it meanwhile, or the iPhone shows the keyboard too little of a long message, it copies the fix instead of overwriting.
+- `lessons` are suggestions, usually none. `{"kind": "word", "heard", "word", "everywhere"}` is a misheard name or term; `everywhere` is true only when what was heard is not a real word, and only then does it become a `heard -> word` fix line, so "take" is never replaced by "tick" everywhere. `{"kind": "rule", "rule"}` is a lasting preference, only when the feedback says always or never or describes a habit. The keyboard shows each as a button and keeps it only when you tap it.
+- `rules` ("How you like your text" in Settings, one per line) go with every dictation, after the word list and before the style, field and text, so the LLM box can reuse what it read for the request before.
+
+Nothing about the message or the feedback is stored on the server.
+
+### What Fix works on, and learning from your own edits
+
+Fix works on what is in the box when you tap it, your own edits included: the whole box when it is short, the
+paragraph you are in when it is long. The corrected text replaces it in place, and **Undo fix** puts the old text
+back. If an app won't take the swap, the fix goes to the clipboard and a **Paste** button types it. On iPhone a
+keyboard sees only some text around the cursor, so the keyboard moves the cursor to the end of the box and reads
+back a piece at a time; if iOS won't show the whole box, Fix covers what is before the cursor.
+
+`POST /api/dictate/learn` (form: `typed`, `edited`, `words`) is called when the keyboard comes back to a box where
+you changed some of its words by hand. Swaps of one to three words are picked out on the server, then the language
+model reads the whole message and says which were misheard words ("Gwen" → "Qwen") and which were you changing
+your mind ("23" → "30"). Misheard ones come back as Save buttons, as with Fix. A heard form is swapped everywhere
+only if it looks like a name or abbreviation, so real words such as "limbs" are never replaced.

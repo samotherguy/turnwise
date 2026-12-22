@@ -15,7 +15,7 @@
   ],
   "vars": {
     "STT_MODEL": "@cf/openai/whisper-large-v3-turbo",
-    "LLM_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+    "LLM_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     // Neurons a day (the free allowance is 10,000): all visitors together, and one device.
     "DAY_BUDGET": "8000",
     "DEVICE_BUDGET": "600"

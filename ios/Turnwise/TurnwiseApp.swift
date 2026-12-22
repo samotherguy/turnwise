@@ -33,10 +33,19 @@ struct TurnwiseApp: App {
                 }
         }
         .onChange(of: phase) { _, p in
-            if p == .active { ListenBridge.shared.runPending() }
+            if p == .active { ListenBridge.shared.runPending(); limitWindows() }
             // Once you've gone back to your app, the page has done its job.
             if p == .background { welcome.visible = false }
         }
+    }
+}
+
+/// iPad windows and the Mac: never smaller than a small iPhone, which is the narrowest layout, and as big as you like.
+@MainActor private func limitWindows() {
+    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+        guard let limits = scene.sizeRestrictions else { continue }
+        limits.minimumSize = CGSize(width: ProcessInfo.processInfo.isiOSAppOnMac ? 460 : 375, height: 500)
+        limits.maximumSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
     }
 }
 

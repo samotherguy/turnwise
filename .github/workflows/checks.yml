@@ -44,7 +44,7 @@ jobs:
       - name: Everything compiles
         run: python -m py_compile *.py tests/*.py demo/scripts/*.py docs/diagrams/build.py
       - name: Chat tests
-        run: python -I tests/test_chat.py
+        run: python -I tests/test_chat.py && python -I tests/test_dictate.py
       - name: Pipeline self-checks
         run: python pipeline.py
       - name: Diagrams are up to date and every connector checks out

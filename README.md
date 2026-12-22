@@ -219,6 +219,10 @@ A keyboard for both phones that turns speech into the text you would have typed:
 
 By default the phone does the work: Android's or Apple's recogniser, and on iPhones that have it Apple's on-device model for the clean-up. "Transcribe on: Turnwise AI" sends each burst to `POST /api/dictate` on your box instead, which is better at Hinglish, and falls back to the phone if the server is slow or away. Longer dictation is sent in pieces while you talk, so the wait at the end stays short. The route is described in [`docs/specs/dictation-endpoint.md`](docs/specs/dictation-endpoint.md) and implemented in [`dictate.py`](dictate.py).
 
+### On a Mac
+
+**Turnwise Dictation** is the same thing for every app on a Mac (macOS 26, Apple chip): hold Right Option, talk, let go, and the text lands at your cursor. Hold Shift as well to say what to change in what's already there. [Download it](https://github.com/samotherguy/turnwise/releases), or build it from `ios/Mac` ([how it works](ios/README.md#turnwise-dictation-for-the-mac)).
+
 ## More than one person
 
 Anyone you add to your tailnet can use the app with their own notes. Tailscale Serve stamps each request with the visitor's login and overwrites any header a client sends, so the server needs no login of its own: requests with your login, or with none (the CLI and the Claude skill run locally), use your notes; every other login gets its own root under `~/notes/audio-users/<login>/` with its own voice memory, settings and theme. A note id only resolves inside the requester's root, so nobody can open anyone else's notes, and the CLI and skill never see the other roots. Set `OWNER_LOGIN` in the env file to your tailnet login.
@@ -269,6 +273,7 @@ Code is MIT, the Android and iPhone apps included. The models have their own ter
 
 ```bash
 .venv/bin/python -I tests/test_chat.py   # index, retrieval, prompt budget, validation, sessions, race on clear/delete
+.venv/bin/python -I tests/test_dictate.py   # dictation pieces join into whole sentences
 .venv/bin/python pipeline.py             # self-checks for chunking, alignment, context-echo stripping, LLM batch retries
 (cd android && ./gradlew :shared:testDebugUnitTest)   # dictation clean-up and pieces, formatting, shared by both apps
 (cd android && ./gradlew testFullDebugUnitTest)   # note parsing, loudness blocks, markdown, speaker colours against the web app; Hinglish transliteration; loop collapsing

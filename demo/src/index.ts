@@ -3,8 +3,8 @@
 // allowance (src/budget.ts). What a visitor makes (their chats and uploaded notes) is kept per device for 7 days.
 
 import { NOTES, DemoNote, summaryOf, fullOf, markdown, label } from "./notes"
-import { Budget, OverBudget, sttCost, llmCost, tokens, RATES } from "./budget"
-import { SYSTEM, request, plausible, latinise } from "./dictation"
+import { Budget, OverBudget, sttCost, llmCost, tokens, RATES, useModel } from "./budget"
+import { SYSTEM, request, plausible, latinise, EDIT_START, EDIT_SYSTEM, EDIT_SCHEMA, FIX_SYSTEM, FIX_SCHEMA, fixRequest, fixLessons, LEARN_SYSTEM, LEARN_SCHEMA, edits, swapEverywhere } from "./dictation"
 import { PAGES } from "./pages"
 
 export interface Env { AI: Ai; DB: D1Database; ASSETS: Fetcher; STT_MODEL: string; LLM_MODEL: string; DAY_BUDGET: string; DEVICE_BUDGET: string }
@@ -45,6 +45,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   // The apps send a random id made at install; without one, the address stands in.
   const ip = req.headers.get("cf-connecting-ip") ?? "unknown"
   const device = (req.headers.get("x-turnwise-device") ?? "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 64) || "ip-" + ip
+  useModel(env.LLM_MODEL)
   const budget = new Budget(env.DB, device, ip, { day: Number(env.DAY_BUDGET), device: Number(env.DEVICE_BUDGET) })
   const c = { req, env, url, device, budget }
   const p = path.slice(4).split("/").map(decodeURIComponent) // "/api/notes/x" → ["", "notes", "x"]
@@ -80,6 +81,8 @@ async function route(req: Request, env: Env): Promise<Response> {
     case "POST /upload": return json(await upload(c))
     case "POST /dictate": return json(await dictate(c))
     case "POST /dictate/warm": return json({ asr: true, llm: true })
+    case "POST /dictate/fix": return json(await fix(c))
+    case "POST /dictate/learn": return json(await learn(c))
     // Pieces need state across requests; the phones send the recording whole when this is refused.
     case "POST /dictate/piece": case "POST /dictate/finish": throw new HttpError(404, "send it whole")
     case "GET /chats": return json((await chats(c)).filter(s => !url.searchParams.get("note") || s.note === url.searchParams.get("note")).map(chatSummary))
@@ -173,16 +176,42 @@ async function transcribe(c: Ctx, audio: Uint8Array, opts: { language?: string; 
   return { text: latinise(String(out?.text ?? "").trim()), segments: ((out?.segments ?? []) as { start: number; end: number; text: string }[]).map(s => ({ ...s, text: latinise(s.text) })), duration: out?.transcription_info?.duration ?? secs }
 }
 
-async function llm(c: Ctx, system: string, user: string, maxOut: number) {
+async function llm(c: Ctx, system: string, user: string, maxOut: number, schema?: object) {
   const cost = llmCost(system + user, maxOut)
   await c.budget.check(cost)
-  const out: any = await c.env.AI.run(c.env.LLM_MODEL as any, { messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: maxOut, temperature: 0.2 })
-  // JSON-looking answers come back already parsed.
-  const r = out?.response
+  const out: any = await c.env.AI.run(c.env.LLM_MODEL as any, {
+    messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: maxOut, temperature: 0.2,
+    // Gemma 4 thinks first unless told not to, and the thinking uses up max_tokens before the answer starts.
+    chat_template_kwargs: { enable_thinking: false },
+    ...(schema ? { response_format: { type: "json_schema", json_schema: { name: "answer", schema, strict: true } } } : {}),
+  } as any)
+  // Older models answer in `response` (JSON-looking answers already parsed); newer ones in OpenAI's `choices`.
+  const r = out?.response ?? out?.choices?.[0]?.message?.content
   const text = (typeof r === "string" ? r : r == null ? "" : JSON.stringify(r)).trim()
-  const used = out?.usage ? out.usage.prompt_tokens * RATES.llmIn + out.usage.completion_tokens * RATES.llmOut : llmCost(system + user, tokens(text))
+  if (!text) console.log("empty answer", JSON.stringify(out).slice(0, 1500))
+  // Newer models report the neurons used; older ones only tokens.
+  const used = typeof out?.usage?.neurons === "number" ? out.usage.neurons : out?.usage ? out.usage.prompt_tokens * RATES.llmIn + out.usage.completion_tokens * RATES.llmOut : llmCost(system + user, tokens(text))
   await c.budget.charge(used)
   return text
+}
+
+/** The first JSON object in a model's answer, or {} if there is none. */
+function jsonOf(reply: string): any {
+  try { return JSON.parse(reply.match(/\{[\s\S]*\}/)?.[0] ?? "{}") } catch { return {} }
+}
+
+const lines = (s: string) => s.split("\n").map(w => w.trim()).filter(Boolean)
+
+/** Whether `said` is an instruction about the text before the cursor, not words to type. */
+async function isEdit(c: Ctx, said: string, before: string) {
+  if (!before.trim() || !EDIT_START.test(said) || said.length > 300) return false
+  try {
+    return jsonOf(await llm(c, EDIT_SYSTEM, `<typed>${before.slice(-1500)}</typed>\n<said>${said}</said>`, 12, EDIT_SCHEMA)).edit === true
+  } catch (e) {
+    if (e instanceof OverBudget) return false
+    console.error("edit check failed", e)
+    return false
+  }
 }
 
 async function dictate(c: Ctx) {
@@ -192,7 +221,7 @@ async function dictate(c: Ctx) {
   if (!file || typeof file === "string") throw new HttpError(400, "No audio")
   const str = (k: string, d = "") => String(form.get(k) ?? d)
   const lang = str("lang", "en-IN"), style = str("style", "clean"), field = str("field", "text"), before = str("before")
-  const vocab = str("words").split("\n").map(w => w.trim()).filter(Boolean).slice(0, 50)
+  const vocab = lines(str("words")).slice(0, 50), rules = lines(str("rules")).slice(0, 20)
   const heard = await transcribe(c, new Uint8Array(await file.arrayBuffer()), {
     // English for en-IN; Hinglish is left to detection with a romanised hint, as Whisper has no Hinglish.
     language: lang.startsWith("en") ? "en" : undefined,
@@ -204,15 +233,68 @@ async function dictate(c: Ctx) {
   const t1 = Date.now()
   let text = raw
   try {
-    const reply = await llm(c, SYSTEM, request(raw, style, field, before, vocab), Math.min(800, tokens(raw) * 2 + 60))
+    const reply = await llm(c, SYSTEM, request(raw, style, field, before, vocab, rules), Math.min(800, tokens(raw) * 2 + 60), { type: "object", properties: { text: { type: "string" } }, required: ["text"] })
     const cleaned = (() => { try { return String(JSON.parse(reply.match(/\{[\s\S]*\}/)?.[0] ?? "").text ?? "") } catch { return reply } })().trim()
-    if (cleaned && plausible(cleaned, raw)) text = cleaned
+    // Gemma sometimes writes the text already in the box out again before the new words.
+    const b = before.trim()
+    const fresh = b && cleaned.startsWith(b) && !raw.trim().toLowerCase().startsWith(b.toLowerCase().slice(0, 20)) ? cleaned.slice(b.length).trim() : cleaned
+    if (fresh && plausible(fresh, raw)) text = fresh
     else console.log("clean-up refused", JSON.stringify({ reply: reply.slice(0, 300) }))
   } catch (e) {
     if (e instanceof OverBudget) throw e // the speech was already paid for; say so rather than typing it raw
     console.error("clean-up failed", e)
   }
-  return { text, raw, cleaned: text !== raw, ms: Date.now() - t0, asr_ms: t1 - t0, llm_ms: Date.now() - t1 }
+  const t2 = Date.now()
+  return { text, raw, cleaned: text !== raw, edit: await isEdit(c, text, before), ms: Date.now() - t0, asr_ms: t1 - t0, llm_ms: t2 - t1 }
+}
+
+/** The keyboard's Fix: the text in the box plus what the writer says went wrong (spoken as `file`, or typed as
+ *  `feedback`) -> the corrected text and suggested lessons. 503 when it can't be done now, as on the real server. */
+async function fix(c: Ctx) {
+  const t0 = Date.now()
+  const form = await c.req.formData()
+  const str = (k: string, d = "") => String(form.get(k) ?? d)
+  const text = str("text").slice(0, 4000), style = str("style", "clean"), field = str("field", "text"), lang = str("lang", "en-IN")
+  const vocab = lines(str("words")).slice(0, 50), rules = lines(str("rules")).slice(0, 20)
+  let feedback = str("feedback")
+  const file = form.get("file") as unknown as File | null
+  if (file && typeof file !== "string") {
+    const heard = await transcribe(c, new Uint8Array(await file.arrayBuffer()), {
+      language: lang.startsWith("en") ? "en" : undefined, prompt: vocab.length ? "Names and terms: " + vocab.join(", ") + "." : "", maxSeconds: MAX_DICTATION_SECONDS,
+    })
+    feedback = heard.text || feedback
+  }
+  feedback = feedback.trim()
+  if (!text.trim() || !feedback) throw new HttpError(503, "Nothing to fix, or no feedback heard")
+  const reply = await llm(c, FIX_SYSTEM, fixRequest(text, feedback, style, field, vocab, rules), Math.min(1200, tokens(text) * 2 + 200), FIX_SCHEMA)
+  const o = jsonOf(reply), now = String(o.text ?? "").trim()
+  if (!now || now.length > text.length * 2 + 200) {
+    console.log("fix refused", JSON.stringify({ reply: reply.slice(0, 300) }))
+    throw new HttpError(503, "The demo's model couldn't make that change")
+  }
+  return { text: now, feedback, lessons: fixLessons(o.lessons, vocab, rules), ms: Date.now() - t0 }
+}
+
+/** What the keyboard typed and what the box says after a hand edit -> suggested word lessons. */
+async function learn(c: Ctx) {
+  const form = await c.req.formData()
+  const typed = String(form.get("typed") ?? "").slice(-4000), edited = String(form.get("edited") ?? "").slice(-4000)
+  const vocab = lines(String(form.get("words") ?? ""))
+  const pairs = edits(typed, edited).filter(([, n]) => !vocab.includes(n))
+  if (!pairs.length) return { lessons: [], edits: 0 }
+  let o: any = {}
+  try {
+    o = jsonOf(await llm(c, LEARN_SYSTEM, `<typed>${typed.slice(-1500)}</typed>\n<edited>${edited.slice(-1500)}</edited>\nEdits:\n` + pairs.map(([a, b]) => `${a} -> ${b}`).join("\n"), 400, LEARN_SCHEMA))
+  } catch (e) {
+    if (!(e instanceof OverBudget)) console.error("learn failed", e)
+  }
+  const allowed = new Set(pairs.map(([a, b]) => `${a.toLowerCase()}\u0000${b.toLowerCase()}`))
+  const lessons = (Array.isArray(o.lessons) ? o.lessons : []).flatMap((l: any) => {
+    const heard = String(l?.heard ?? "").trim(), word = String(l?.word ?? "").trim()
+    return l?.kind === "word" && allowed.has(`${heard.toLowerCase()}\u0000${word.toLowerCase()}`)
+      ? [{ kind: "word", heard, word, everywhere: swapEverywhere(heard, word, l.everywhere) }] : []
+  })
+  return { lessons: lessons.slice(0, 3), edits: pairs.length }
 }
 
 async function upload(c: Ctx) {

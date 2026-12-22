@@ -11,6 +11,8 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
+actual val thisDevice: String = "phone"
+
 actual fun isUnreachable(t: Throwable): Boolean =
     t is UnknownHostException || t is ConnectException || t is SocketTimeoutException || t.cause?.let(::isUnreachable) == true
 

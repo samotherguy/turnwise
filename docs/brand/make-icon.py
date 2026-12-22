@@ -94,6 +94,10 @@ if __name__ == "__main__":
         fg = os.path.join(here, "icon-android-fg.svg"); open(fg, "w").write(android_foreground())
         def render(src, size, out): subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), src, "-o", out], check=True)
         render(square, 1024, os.path.join(repo, "ios/Turnwise/Assets.xcassets/AppIcon.appiconset/icon-1024.png"))
+        # The Mac wants a rounded square with a margin around it, in every size.
+        mac = os.path.join(here, "icon-mac.svg"); open(mac, "w").write(svg().replace('viewBox="0 0 1024 1024"', 'viewBox="-124 -124 1272 1272"'))
+        for px in (16, 32, 64, 128, 256, 512, 1024): render(mac, px, os.path.join(repo, f"ios/Mac/Assets.xcassets/AppIcon.appiconset/{px}.png"))
+        os.remove(mac)
         res = os.path.join(repo, "android/app/src/main/res")
         for dpi, px in (("mdpi", 108), ("hdpi", 162), ("xhdpi", 216), ("xxhdpi", 324), ("xxxhdpi", 432)):
             render(fg, px, os.path.join(res, f"drawable-{dpi}", "ic_launcher_fg.png"))

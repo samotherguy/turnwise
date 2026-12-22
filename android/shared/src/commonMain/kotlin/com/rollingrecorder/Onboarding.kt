@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -45,23 +46,23 @@ private class Page(val mood: Mood, val title: String, val body: String)
 
 /**
  * First run, on both phones: what Turnwise does, in five pages, then the app. [keyboardHow] says how to
- * switch the dictation keyboard on, which differs by phone. [server] is the address the app will talk to.
+ * switch the dictation keyboard on, which differs by phone; null leaves that page out. [server] is the address the app will talk to.
  */
 @Composable
-fun Onboarding(keyboardHow: String, server: String, onDone: () -> Unit) {
+fun Onboarding(keyboardHow: String?, server: String, onDone: () -> Unit) {
     val demo = server.trimEnd('/') == DEMO_SERVER
     val pages = remember(keyboardHow, demo) {
-        listOf(
+        listOfNotNull(
             Page(Mood.CHAT, "Who said what, turn by turn",
                 "Turnwise writes down your meetings speaker by speaker, in Hindi, English or both mixed together, " +
                     "with a summary and action items for each one."),
             Page(Mood.LISTEN, "Record, or just listen",
-                "Tap Record for a meeting. Or switch on Listen: it keeps the last few hours on your phone, so you can " +
+                "Tap Record for a meeting. Or switch on Listen: it keeps the last few hours on your $thisDevice, so you can " +
                     "send a conversation after it happened. Older audio is deleted as new audio comes in."),
             Page(Mood.THINK, "Ask your meetings",
                 "Ask a question and get an answer drawn from all your recordings, with a link to the moment it was said."),
-            Page(Mood.LISTEN, "Talk instead of typing",
-                "The Turnwise keyboard turns what you say into tidy text, in any app. $keyboardHow"),
+            keyboardHow?.let { Page(Mood.LISTEN, "Talk instead of typing",
+                "The Turnwise keyboard turns what you say into tidy text, in any app. $it") },
             Page(Mood.SLEEP, if (demo) "You're on the demo" else "You're all set",
                 if (demo) "The notes you'll see first are made-up demo meetings, so you can look around. Turnwise " +
                     "transcribes on a server you run yourself. If you have one, put its address in Settings."
@@ -79,7 +80,7 @@ fun Onboarding(keyboardHow: String, server: String, onDone: () -> Unit) {
             label = "onboarding",
         ) { n ->
             val p = pages[n]
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Duo(p.mood, Modifier.fillMaxWidth(0.8f))
                 Spacer(Modifier.height(32.dp))
                 Text(p.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
@@ -88,7 +89,7 @@ fun Onboarding(keyboardHow: String, server: String, onDone: () -> Unit) {
                 Text(p.body, style = MaterialTheme.typography.bodyLarge, color = Mist, textAlign = TextAlign.Center)
             }
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pages.indices.forEach { k ->
                     Box(Modifier.size(if (k == i) 10.dp else 8.dp).clip(CircleShape).background(if (k == i) Green else Raised))

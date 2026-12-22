@@ -135,8 +135,10 @@ fun Banner(text: String, error: Boolean = false) {
 @Composable
 fun TopBar(onBack: () -> Unit, backLabel: String, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to $backLabel", tint = Color.White) }
-        Text(backLabel, style = MaterialTheme.typography.bodyLarge, color = Mist)
+        if (!LocalPaneRoot.current) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to $backLabel", tint = Color.White) }
+            Text(backLabel, style = MaterialTheme.typography.bodyLarge, color = Mist)
+        }
         Spacer(Modifier.weight(1f))
         actions()
     }

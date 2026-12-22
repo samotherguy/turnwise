@@ -27,6 +27,11 @@ object DictationSettings : DictationPrefs {
         get() = d.stringForKey("dictation_words") ?: ""
         set(v) = d.setObject(v, "dictation_words")
 
+    /** How you like your text, one rule per line; sent with every dictation. */
+    override var rulesText: String
+        get() = d.stringForKey("dictation_rules") ?: ""
+        set(v) = d.setObject(v, "dictation_rules")
+
     /** Spoken shortcuts: "my calendar link = https://…". */
     override var snippetsText: String
         get() = d.stringForKey("dictation_snippets") ?: ""
@@ -58,7 +63,7 @@ fun DictationPanel() = androidx.compose.foundation.layout.Column(
     DictationSettings, sessions = true, snippets = true,
     setup = "To use it: Settings › General › Keyboard › Keyboards › Add New Keyboard › Turnwise, then turn on Allow Full Access " +
         "so the keyboard can talk to this app.",
-    noSmart = " This phone can't run Apple's language model, so here only the basic clean-up applies; Turnwise AI does all of it.",
+    noSmart = " This $thisDevice can't run Apple's language model, so here only the basic clean-up applies; Turnwise AI does all of it.",
     )
     RecentDictations(DictationSettings)
 }

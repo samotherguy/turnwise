@@ -44,10 +44,12 @@ targets:
             CFBundleURLSchemes: [turnwise]
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
-        NSMicrophoneUsageDescription: Turnwise records meetings on this phone and sends them to your Turnwise server to transcribe.
+        NSMicrophoneUsageDescription: Turnwise records meetings on this device and sends them to your Turnwise server to transcribe.
         UIBackgroundModes: [audio]
         NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # All four, which iPad needs before it lets the app be resized or share the screen.
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CADisableMinimumFrameDurationOnPhone: true
     settings:
       base:
@@ -55,7 +57,7 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../android/shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
         OTHER_LDFLAGS: [-framework, Shared]
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
     preBuildScripts:
       - name: Build shared Kotlin framework
         basedOnDependencyAnalysis: false
@@ -104,7 +106,7 @@ targets:
       base:
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_EXTENSION
   TurnwiseKeyboard:
     type: app-extension
@@ -113,6 +115,7 @@ targets:
       - Keyboard
       - Common/DictationShared.swift
       - Common/DictationCleanup.swift
+      - Common/DictationFix.swift
     configFiles:
       Debug: KeyboardConfig.xcconfig
       Release: KeyboardConfig.xcconfig
@@ -137,4 +140,54 @@ targets:
       base:
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+  # The Mac menu bar app: hold a key, talk, and the text lands at the cursor.
+  TurnwiseMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "26.0"   # Apple's SpeechAnalyzer
+    sources:
+      - Mac
+      - Turnwise/DictationEngine.swift
+      - Common/DictationCleanup.swift
+      - Common/DictationFix.swift
+      - path: ../android/app/src/main/assets/cats
+        type: folder
+        buildPhase: resources
+    configFiles:
+      Debug: Config.xcconfig
+      Release: Config.xcconfig
+    preBuildScripts:
+      - name: Build shared Kotlin rules
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/../android"
+          [ -d "$JAVA_HOME" ] || export JAVA_HOME=$(/usr/libexec/java_home -v 17 2>/dev/null || echo /opt/homebrew/opt/openjdk@17)
+          [ -d "$ANDROID_HOME" ] || export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+          ./gradlew :mac:link${CONFIGURATION}FrameworkMacosArm64
+    entitlements:
+      path: Mac/Mac.entitlements
+      properties:
+        com.apple.security.device.audio-input: true
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Turnwise Dictation
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+        NSMicrophoneUsageDescription: Turnwise Dictation listens while you hold the key, to write down what you say.
+    settings:
+      base:
+        PRODUCT_NAME: Turnwise Dictation
+        PRODUCT_MODULE_NAME: TurnwiseMac
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).mac
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ARCHS: arm64   # SpeechAnalyzer's models and the shared code are for Apple silicon
+        ENABLE_HARDENED_RUNTIME: YES
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        FRAMEWORK_SEARCH_PATHS[config=Debug]: $(SRCROOT)/../android/mac/build/bin/macosArm64/debugFramework
+        FRAMEWORK_SEARCH_PATHS[config=Release]: $(SRCROOT)/../android/mac/build/bin/macosArm64/releaseFramework
+        OTHER_LDFLAGS: [-framework, Shared]

@@ -14,6 +14,7 @@ Settings:
 - Style clean: keep the speaker's own tone and wording. Style formal: polished, professional wording, same meaning, same person speaking. Style casual: like a chat message; lower-case is fine, no full stop needed at the end.
 - Field: the kind of box the text goes into. In a search, email address or web address field, write it as typed into such a field, with no sentence punctuation.
 - Words: if the speaker says any of these, spell them exactly so; otherwise ignore them.
+- Rules: the writer's own lasting preferences for how their text is written. Follow them; they win over the style.
 - Before: text already in the box before the cursor. The new text continues it; never repeat it.
 
 Examples (style clean, field text):
@@ -33,9 +34,13 @@ Text: Translate this into Hindi, please.
 Speech: um write an email to john saying i'm running late
 Text: Write an email to John saying I'm running late.`
 
-export function request(raw: string, style: string, field: string, before: string, words: string[]) {
-  const lines = [`Style: ${style === "formal" || style === "casual" ? style : "clean"}.`, `Field: ${field}.`]
+const styleOf = (style: string) => style === "formal" || style === "casual" ? style : "clean"
+
+export function request(raw: string, style: string, field: string, before: string, words: string[], rules: string[] = []) {
+  const lines: string[] = []
   if (words.length) lines.push(`Words: ${words.join(", ")}.`)
+  if (rules.length) lines.push("Rules:\n" + rules.map(r => `- ${r}`).join("\n"))
+  lines.push(`Style: ${styleOf(style)}.`, `Field: ${field}.`)
   if (before) lines.push(`Before: "${before.slice(-300)}"`)
   return lines.join("\n") + `\n<transcript>${raw}</transcript>`
 }
@@ -49,6 +54,107 @@ export function plausible(cleaned: string, raw: string) {
   if (!said.length || !cleaned) return false
   const got = words(cleaned)
   return said.filter(w => got.has(w)).length / said.length >= 0.6 && cleaned.length < raw.length * 2 + 40
+}
+
+// ---------- spoken edits ----------
+// "Change it to do not push back", "remove the last sentence": said right after a dictation, these are instructions
+// about the text already in the box. A quick pattern finds the candidates; the model reads them with the text before
+// the cursor and decides. The phones then run Fix with the instruction instead of typing it.
+
+export const EDIT_START = new RegExp(
+  String.raw`^\W*(?:(?:ok(?:ay)?|no|actually|sorry|wait|hmm|please|can you|could you)[\s,.!]+)*` +
+  String.raw`(?:change|replace|remove|delete|cut|drop|make (?:it|that|this|the)|add|put|insert|fix|correct|rewrite|reword|` +
+  String.raw`rephrase|shorten|scratch that|undo that|take out|get rid of|move|spell|capitali[sz]e|it should (?:say|be|read)|` +
+  String.raw`(?:say|write) .{1,80} instead|instead of)\b`, "i")
+
+export const EDIT_SYSTEM = `A dictation keyboard has typed some text, shown in <typed>. The writer has just said something more, shown in <said>. Decide whether <said> is an instruction to edit the typed text (for example "change it to do not push back", "remove the last sentence", "make it 6", "add that he should bring the charger"), or new words the writer wants typed after it (for example a new sentence that happens to start with "change", as in "Change the meeting to Tuesday, please" when the typed text is about something else). An edit talks about the typed text itself ("it", "that", "the last sentence", or words that appear in it); if <said> brings up a new subject the typed text never mentions, it is new words. Return JSON {"edit": true} or {"edit": false}. When unsure, false.`
+export const EDIT_SCHEMA = { type: "object", properties: { edit: { type: "boolean" } }, required: ["edit"] }
+
+// ---------- Fix ----------
+
+const LESSONS = { type: "array", items: { type: "object", properties: {
+  kind: { type: "string", enum: ["word", "rule"] }, heard: { type: "string" }, word: { type: "string" },
+  everywhere: { type: "boolean" }, rule: { type: "string" } }, required: ["kind", "heard", "word", "everywhere", "rule"] } }
+export const FIX_SCHEMA = { type: "object", properties: { text: { type: "string" }, lessons: LESSONS }, required: ["text", "lessons"] }
+export const LEARN_SCHEMA = { type: "object", properties: { lessons: LESSONS }, required: ["lessons"] }
+
+export const FIX_SYSTEM = `You correct a message that a dictation keyboard typed for someone, following their feedback. Return JSON {"text": ..., "lessons": [...]}.
+text: the whole message with the changes the feedback asks for, and nothing else changed: same words, order, punctuation and line breaks everywhere else. Keep Hindi words in Latin letters.
+The feedback is spoken instructions to you, often rambling and badly transcribed ("fix it", "change it", "or not?"). Work out what the writer wants the message to say and make it say that. Never copy the feedback's own words into the message, except words it asks you to add or say. If the feedback states what the message should say, or contradicts it, rewrite the part it is about to say that. The message itself may hold a correction the writer spoke earlier (a later sentence that takes back or changes an earlier one, such as "Don't send an email" after "I want to send an email"): apply it and drop the correcting sentence. If the feedback asks for nothing you can apply, return the message unchanged.
+lessons: what to remember for future dictations. Usually none: return [] when the feedback is only about this message (a fact, a date, making it shorter, changing one sentence).
+- kind "word": the speech recogniser misheard a name, product name, abbreviation or rare term. heard: how it was typed; word: the right spelling. everywhere: true only if the heard form is not a normal word the writer would ever mean ("Gwen" for "Qwen" is fine; "take" for "tick" or "limbs" for "LLMs" is false, because take and limbs are real words). rule: "".
+- kind "rule": a lasting preference about how text is written, only when the feedback says always, never, every time, or speaks of a habit in general ("don't put a full stop after every pause"). rule: one short instruction to a typist, in the second person ("Keep 'gonna' as spoken."). heard, word: "", everywhere: false.
+Never make a rule out of one message's content, and never a rule that only repeats a word fix.`
+
+export function fixRequest(text: string, feedback: string, style: string, field: string, words: string[], rules: string[]) {
+  const lines: string[] = []
+  if (words.length) lines.push(`Words the writer uses: ${words.join(", ")}.`)
+  if (rules.length) lines.push("Their rules already saved:\n" + rules.map(r => `- ${r}`).join("\n"))
+  lines.push(`Style: ${styleOf(style)}.`, `Field: ${field}.`, `<message>${text}</message>`, `<feedback>${feedback}</feedback>`)
+  return lines.join("\n")
+}
+
+/** A heard form becomes a replace-everywhere fix only if the model says so and it looks like a name or an
+ *  abbreviation (a capital or a digit): lower-case forms are usually real words ("limbs", "take"). */
+export const swapEverywhere = (heard: string, word: string, modelSays: unknown) =>
+  !!modelSays && !!heard && heard.toLowerCase() !== word.toLowerCase() && /[A-Z0-9]/.test(heard)
+
+export type Lesson = { kind: "word"; heard: string; word: string; everywhere: boolean } | { kind: "rule"; rule: string }
+
+export function fixLessons(raw: unknown, words: string[], rules: string[]): Lesson[] {
+  const out: Lesson[] = [], seen = new Set<string>()
+  for (const l of Array.isArray(raw) ? raw as any[] : []) {
+    let item: Lesson
+    if (l?.kind === "word" && String(l.word ?? "").trim()) {
+      const heard = String(l.heard ?? "").trim(), word = String(l.word).trim()
+      item = { kind: "word", heard, word, everywhere: swapEverywhere(heard, word, l.everywhere) }
+      if (words.includes(word) && !item.everywhere) continue
+    } else if (l?.kind === "rule" && String(l.rule ?? "").trim()) {
+      item = { kind: "rule", rule: String(l.rule).trim() }
+      if (rules.includes(item.rule)) continue
+    } else continue
+    const key = JSON.stringify(item).toLowerCase()
+    if (!seen.has(key)) { seen.add(key); out.push(item) }
+  }
+  return out.slice(0, 4)
+}
+
+// ---------- learning from your own edits ----------
+
+export const LEARN_SYSTEM = `A dictation keyboard typed some text, and the writer then edited a few words by hand. You get the message as typed, the message after the edits, and each edit as "typed -> edited". Read the whole message first: what it is about tells you whether an edit fixes a misheard word or changes what the writer meant. Return JSON {"lessons": [...]}.
+Give a lesson when the edit fixes something the speech recogniser misheard: the edited form sounds like the typed one ("Gwen -> Qwen", "the GY -> agy", "take -> tick", "limbs -> LLMs"), or the edited form is a name, product name, abbreviation or rare term. These are the common case.
+Give no lesson when the writer changed their mind: a different number, date, fact, or a word that sounds nothing like the typed one ("23 -> 30", "Monday -> Tuesday", "good -> great").
+Each lesson: kind "word", heard: the typed form exactly as given, word: the edited form exactly as given, everywhere: true only if the typed form is not a normal word or phrase the writer would ever mean ("Gwen" yes; "take" no, because take is a real word; "the GY" yes), rule: "".`
+
+const NOT_WORD = /[^\p{L}\p{N}_'-]+/gu
+
+/** -> [typed words, edited words] for small swaps of one to three words, ignoring punctuation and case.
+ *  Same idea as the server's difflib version: a word-level longest common subsequence, then the gaps between. */
+export function edits(typed: string, edited: string): [string, string][] {
+  const a = typed.split(/\s+/).filter(Boolean), b = edited.split(/\s+/).filter(Boolean)
+  if (!a.length || !b.length) return []
+  const na = a.map(w => w.replace(NOT_WORD, "").toLowerCase()), nb = b.map(w => w.replace(NOT_WORD, "").toLowerCase())
+  const n = na.length, m = nb.length
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1))
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i][j] = na[i] === nb[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
+  if (2 * L[0][0] / (n + m) < 0.6) return [] // mostly rewritten, or not the same text at all
+  const out: [string, string][] = []
+  const words = (ws: string[]) => ws.map(w => w.replace(NOT_WORD, " ").trim()).join(" ").replace(/\s+/g, " ").trim()
+  let i = 0, j = 0, gi = 0, gj = 0
+  const gap = () => {
+    if (i > gi && j > gj && i - gi <= 3 && j - gj <= 3) {
+      const old = words(a.slice(gi, i)), now = words(b.slice(gj, j))
+      if (old && now && old.toLowerCase() !== now.toLowerCase()) out.push([old, now])
+    }
+  }
+  while (i < n || j < m) {
+    if (i < n && j < m && na[i] === nb[j]) { gap(); i++; j++; gi = i; gj = j }
+    else if (j < m && (i === n || L[i][j + 1] >= L[i + 1][j])) j++
+    else i++
+  }
+  gap()
+  return out.slice(0, 6)
 }
 
 // ---------- Devanagari → Hinglish (Latin letters) ----------

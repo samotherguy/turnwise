@@ -26,6 +26,9 @@ interface DictationPrefs {
     /** Names and terms to spell your way, as typed: one per line or separated by commas. */
     var wordsText: String
     val words: List<String> get() = wordsText.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+    /** How you like your text, one rule per line ("Keep 'gonna' as I say it."), sent with every dictation. Fix suggests them. */
+    var rulesText: String
+    val rules: List<String> get() = rulesText.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
     /** Spoken shortcuts, one per line: "my calendar link = https://…". Saying the first part types the second. */
     var snippetsText: String
     /** The last dictations, newest first, separated by U+001E; kept only on this phone. */
@@ -48,18 +51,19 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
     var language by remember { mutableStateOf(DictationSettings.language) }
     var style by remember { mutableStateOf(DictationSettings.style) }
     var words by remember { mutableStateOf(DictationSettings.wordsText) }
+    var rules by remember { mutableStateOf(DictationSettings.rulesText) }
     var shortcuts by remember { mutableStateOf(DictationSettings.snippetsText) }
     var minutes by remember { mutableStateOf(DictationSettings.sessionMinutes) }
     Panel {
         SectionTitle("Dictation keyboard")
         Text("Transcribe on", style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("On this phone", engine == "device") { engine = "device"; DictationSettings.engine = "device" }
+            Pill("On this $thisDevice", engine == "device") { engine = "device"; DictationSettings.engine = "device" }
             Pill("Turnwise AI", engine == "server") { engine = "server"; DictationSettings.engine = "server" }
         }
         Text(
             if (engine == "server") "Turnwise AI first, which handles Hinglish best. If it can't be reached in a few seconds, " +
-                "this phone transcribes instead."
+                "this $thisDevice transcribes instead."
             else "Works offline and is instant. Best for plain English; mixed Hindi and English is less accurate.",
             style = MaterialTheme.typography.bodySmall,
         )
@@ -69,7 +73,7 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
             Pill("Hinglish", language == "hi-IN") { language = "hi-IN"; DictationSettings.language = "hi-IN" }
         }
         Text(
-            if (engine == "server") "For this phone's own recogniser, when Turnwise AI can't be reached. Turnwise AI always " +
+            if (engine == "server") "For this $thisDevice's own recogniser, when Turnwise AI can't be reached. Turnwise AI always " +
                 "understands Hindi and English mixed, and writes Hindi words in English letters."
             else if (language == "hi-IN") "Hindi and English mixed. Hindi words stay as you said them, written in English letters."
             else "English only. Any Hindi you say may come out translated into English.",
@@ -112,6 +116,18 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
             placeholder = { Text("Names, places, jargon, one per line. Fix a word it keeps mishearing with: wrong -> right") },
             modifier = Modifier.fillMaxWidth(), minLines = 2,
         )
+        OutlinedTextField(
+            rules, { rules = it; DictationSettings.rulesText = it },
+            label = { Text("How you like your text") },
+            placeholder = { Text("One rule per line, for example: Keep 'basically' when I say it.") },
+            modifier = Modifier.fillMaxWidth(), minLines = 2,
+        )
+        Text(
+            "After the keyboard types something, tap Fix and say what it got wrong. It corrects the message and can " +
+                "suggest a word or a rule for these lists; nothing is added unless you tap Save. Fix needs Turnwise AI. " +
+                "Rules are followed by Turnwise AI and by a phone that runs its own language model.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         if (snippets) OutlinedTextField(
             shortcuts, { shortcuts = it; DictationSettings.snippetsText = it },
             label = { Text("Snippets") },
@@ -135,7 +151,7 @@ fun RecentDictations(prefs: DictationPrefs) {
     if (items.isEmpty()) return
     Panel {
         SectionTitle("Recent dictations")
-        Text("Tap one to copy it. Kept only on this phone.", style = MaterialTheme.typography.bodySmall)
+        Text("Tap one to copy it. Kept only on this $thisDevice.", style = MaterialTheme.typography.bodySmall)
         items.forEachIndexed { i, text ->
             Text(
                 if (copied == i) "Copied" else text,
