@@ -34,7 +34,7 @@ struct SettingsView: View {
             } header: {
                 Text(mic && access ? "Hold \(key.name) and talk" : "Two permissions to start")
             } footer: {
-                Text("Let go and the text appears at your cursor, in any app. Tap the key twice to keep listening without holding it, and once more to finish. Esc throws it away.")
+                Text("Let go and the text appears at your cursor, in any app. Tap the key twice to keep listening without holding it, and once more to finish. Esc throws it away.\n\nTo change what's already there, hold Shift as well and say what to change. It works on the text you selected, or the whole box.")
             }
             Section {
                 TextField("Try it here", text: $tryIt, axis: .vertical).lineLimit(2...5)

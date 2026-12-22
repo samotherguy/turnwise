@@ -42,6 +42,7 @@
 		907F37A8D79076A96AB4C9EE /* frito_think.png in Resources */ = {isa = PBXBuildFile; fileRef = DEC2E0897A364D9B408D5D48 /* frito_think.png */; };
 		A45ECAA0BF9B629F2F369D90 /* TurnwiseKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 78F37C4318CD03EB0E01297D /* TurnwiseKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		ABB8D59837BA42A596D232C1 /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
+		B997812D5E6FF3FB998D4940 /* DictationFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = C224AE706A97BBF4508D3BED /* DictationFix.swift */; };
 		C7CDC7955C20E1FC1D3209CF /* ListenShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1F3886349E597331449072 /* ListenShared.swift */; };
 		CAEE9EF6C704C811ECB0D39F /* DictationShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */; };
 		CBE459C9FFB4A1B607B42FAF /* DictationShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */; };
@@ -528,6 +529,7 @@
 				F8BFC17ED63A3C4E9D9F9608 /* Dictation.swift in Sources */,
 				DEEE7435699EEC00B89E69EE /* DictationCleanup.swift in Sources */,
 				EA31CFEB92DA22E695B3E720 /* DictationEngine.swift in Sources */,
+				B997812D5E6FF3FB998D4940 /* DictationFix.swift in Sources */,
 				49DF6E412922F7941F55CA04 /* Hotkey.swift in Sources */,
 				4A7F432A7FD10D56FFFBD45E /* MacApp.swift in Sources */,
 				8769D2AB43FE58DB93AC9849 /* MacSettings.swift in Sources */,

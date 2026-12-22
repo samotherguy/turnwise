@@ -150,6 +150,7 @@ targets:
       - Mac
       - Turnwise/DictationEngine.swift
       - Common/DictationCleanup.swift
+      - Common/DictationFix.swift
       - path: ../android/app/src/main/assets/cats
         type: folder
         buildPhase: resources

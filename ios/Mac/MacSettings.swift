@@ -19,6 +19,14 @@ final class DictationSettings {
     var words: [String] { text("dictation_words").split(whereSeparator: { $0 == "," || $0 == "\n" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
     var rules: [String] { text("dictation_rules").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
     var snippetsText: String { text("dictation_snippets") }
+
+    /// Same as Kotlin's Lesson.save: a rule, a "heard -> word" line where that is safe everywhere, or a word.
+    func save(_ l: FixLesson) {
+        let rule = l.kind == "rule", key = rule ? "dictation_rules" : "dictation_words"
+        let line = rule ? l.rule : l.everywhere && !l.heard.isEmpty ? "\(l.heard) -> \(l.word)" : l.word
+        let have = rule ? rules : words
+        if !have.contains(where: { $0.caseInsensitiveCompare(line) == .orderedSame }) { d.set((have + [line]).joined(separator: "\n"), forKey: key) }
+    }
 }
 
 /// Where the shared recorder reports how loud it is and the words so far. On the iPhone these go to the keyboard

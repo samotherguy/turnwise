@@ -32,6 +32,65 @@ enum FocusedField {
         return c
     }
 
+    /// The text a fix works on, and where it is.
+    struct Region {
+        let text: String
+        fileprivate let box: AXUIElement
+        fileprivate let range: CFRange
+    }
+
+    /// What you have selected; or `last`, what was just dictated, if the cursor is still at its end; or else the
+    /// whole box (the paragraph you are in, when it is long).
+    /// Nil if the app doesn't show its text to other apps, or there is none.
+    static func region(last: String) -> Region? {
+        guard !secret, let box: AXUIElement = value(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute),
+              let all: String = value(box, kAXValueAttribute), let r: AXValue = value(box, kAXSelectedTextRangeAttribute) else { return nil }
+        let s = all as NSString
+        var sel = CFRange()
+        guard AXValueGetValue(r, .cfRange, &sel), sel.location >= 0, sel.location + sel.length <= s.length else { return nil }
+        if sel.length == 0 {
+            let before = s.substring(to: sel.location), after = s.substring(from: sel.location)
+            let (b, a) = FixRegion.pick(before: before, after: after)
+            let written = !last.isEmpty && before.hasSuffix(last)
+            let start = written ? last.utf16.count : String(before.suffix(b)).utf16.count
+            sel = CFRange(location: sel.location - start, length: start + (written ? 0 : String(after.prefix(a)).utf16.count))
+        }
+        let text = s.substring(with: NSRange(location: sel.location, length: sel.length))
+        return text.allSatisfy(\.isWhitespace) ? nil : Region(text: text, box: box, range: sel)
+    }
+
+    /// Swaps `fixed` in for the region. False, with nothing typed, if you have moved on or the text has changed.
+    static func replace(_ region: Region, with fixed: String) async -> Bool {
+        var range = region.range
+        guard let now: AXUIElement = value(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute), CFEqual(now, region.box),
+              let all: String = value(now, kAXValueAttribute), range.location + range.length <= (all as NSString).length,
+              (all as NSString).substring(with: NSRange(location: range.location, length: range.length)) == region.text,
+              let v = AXValueCreate(.cfRange, &range),
+              AXUIElementSetAttributeValue(now, kAXSelectedTextRangeAttribute as CFString, v) == .success else { return false }
+        try? await Task.sleep(for: .milliseconds(80))
+        // Some apps say yes and don't move the selection; pasting then would add the text instead of replacing it.
+        var got = CFRange()
+        guard let r: AXValue = value(now, kAXSelectedTextRangeAttribute), AXValueGetValue(r, .cfRange, &got),
+              got.location == range.location, got.length == range.length else { return false }
+        type(FixRegion.fit(region.text, fixed))
+        return true
+    }
+
+    /// Apps built on Electron (Slack, VS Code) show their text to other apps only once asked.
+    static func wake() {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(app.processIdentifier), "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    }
+
+    #if DEBUG
+    static func select(_ range: CFRange) {
+        var r = range
+        if let box: AXUIElement = value(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute), let v = AXValueCreate(.cfRange, &r) {
+            AXUIElementSetAttributeValue(box, kAXSelectedTextRangeAttribute as CFString, v)
+        }
+    }
+    #endif
+
     private static func value<T>(_ e: AXUIElement, _ name: String) -> T? {
         AXUIElementSetMessagingTimeout(e, 0.3)   // a stuck app must not hold up the microphone
         var v: CFTypeRef?

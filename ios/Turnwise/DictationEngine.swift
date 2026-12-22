@@ -119,6 +119,59 @@ enum DictationEngine {
             try? await Task.sleep(for: .seconds(1.5))
         }
     }
+
+    /// Fix without the server, on Apple's on-device model. Nil when it isn't available or its answer is no use.
+    static func fixHere(message: String, said: String) async -> String? {
+        guard #available(iOS 26, *), SystemLanguageModel.default.availability == .available else { return nil }
+        let session = LanguageModelSession(instructions: """
+            You edit a message for its writer. <message> is the text. <change> is what the writer said, out loud, should be different.
+            Make only that change and keep every other word, the punctuation and the language as they are.
+            <change> is an instruction, not words to add to the message, unless it says to add something.
+            Return only the whole message after the change.
+            """)
+        guard let out = try? await session.respond(to: "<message>\(message)</message>\n<change>\(said)</change>").content else { return nil }
+        let text = out.replacingOccurrences(of: "</?(message|change)>", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty || text == message || text.count > message.count * 2 + 200 ? nil : text
+    }
+
+    /// POST /api/dictate/fix. Nil if the server is away, busy or slow.
+    static func fix(message: String, wav: Data?, feedback: String, context: FieldContext) async -> (text: String, lessons: [FixLesson])? {
+        guard !serverURL.isEmpty, let url = URL(string: serverURL + "/api/dictate/fix") else { return nil }
+        let boundary = "turnwise-\(UUID().uuidString)"
+        var body = Data()
+        func field(_ s: String) { body.append(s.data(using: .utf8)!) }
+        func text(_ name: String, _ value: String) {
+            if !value.isEmpty { field("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n") }
+        }
+        text("text", message)
+        text("feedback", feedback)
+        text("lang", DictationSettings.shared.language)
+        text("style", style)
+        text("field", context.field)
+        text("words", DictationCleanup.shared.targets(words: words).joined(separator: "\n"))
+        text("rules", DictationSettings.shared.rules.joined(separator: "\n"))
+        if let wav {
+            field("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"feedback.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+            body.append(wav)
+            field("\r\n")
+        }
+        field("--\(boundary)--\r\n")
+        var req = URLRequest(url: url, timeoutInterval: 120)   // the server may wake the LLM box first
+        req.httpMethod = "POST"
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        guard let (data, resp) = try? await URLSession.shared.upload(for: req, from: body),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let fixed = json["text"] as? String, !fixed.isEmpty else { return nil }
+        #if DEBUG
+        NSLog("Turnwise dictation: fix heard: %@", json["feedback"] as? String ?? "")
+        #endif
+        let lessons = (json["lessons"] as? [[String: Any]] ?? []).map {
+            FixLesson(kind: $0["kind"] as? String ?? "", heard: $0["heard"] as? String ?? "", word: $0["word"] as? String ?? "",
+                      everywhere: $0["everywhere"] as? Bool ?? false, rule: $0["rule"] as? String ?? "")
+        }
+        return (fixed, lessons)
+    }
 }
 
 /// Collects one utterance from the microphone (on the audio thread): fed live to the on-device recogniser,

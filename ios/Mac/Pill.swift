@@ -45,10 +45,11 @@ struct PillView: View {
             }
             HStack(alignment: .center, spacing: 10) {
                 Cat(name: "ramona", pose: pose)
-                if d.phase == .failed {
+                if d.phase == .said {
                     Text(d.note).font(.callout.weight(.medium)).foregroundStyle(.white)
                 } else {
                     Waveform(level: d.level, working: d.phase == .working).frame(width: 110, height: 30)
+                    if d.fixing { Text(d.phase == .working ? "Fixing it" : "Say what to change").font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.7)) }
                     if d.locked { Text("Tap to finish").font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.7)) }
                 }
                 Cat(name: "frito", pose: pose)
@@ -62,7 +63,7 @@ struct PillView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    private var pose: String { d.phase == .working ? "think" : d.phase == .failed ? "sit" : "alert" }
+    private var pose: String { d.phase == .working ? "think" : d.phase == .said ? "sit" : "alert" }
 }
 
 /// Ramona and Frito, the same renders as on the phones.

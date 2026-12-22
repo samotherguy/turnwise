@@ -49,6 +49,16 @@ final class MacApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let hint = menu.addItem(withTitle: "Hold \(DictationSettings.shared.hotkey.name) and talk", action: nil, keyEquivalent: "")
         hint.isEnabled = false
+        menu.addItem(withTitle: "Hold Shift too, to change what's there", action: nil, keyEquivalent: "").isEnabled = false
+        if !Dictation.shared.lessons.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: "Remember from your last fix?"))
+            for l in Dictation.shared.lessons {
+                let i = menu.addItem(withTitle: l.label, action: #selector(saveLesson), keyEquivalent: "")
+                i.target = self
+                i.representedObject = l
+            }
+        }
         if !Dictation.shared.recent.isEmpty {
             menu.addItem(.separator())
             menu.addItem(.sectionHeader(title: "Copy a recent one"))
@@ -61,6 +71,10 @@ final class MacApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Quit Turnwise Dictation", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+    }
+
+    @objc private func saveLesson(_ sender: NSMenuItem) {
+        if let l = sender.representedObject as? FixLesson { Dictation.shared.save(l) }
     }
 
     @objc private func copyRecent(_ sender: NSMenuItem) {

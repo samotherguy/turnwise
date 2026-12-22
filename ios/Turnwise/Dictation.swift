@@ -204,7 +204,7 @@ final class DictationService {
         guard let (text, said) = DictationShared.takeEdit() else { return }
         state.phase = .working; state.detail = "Changing it"
         DictationShared.write(state)
-        let out = await Self.fix(message: text, wav: nil, feedback: said, context: DictationShared.readContext())
+        let out = await DictationEngine.fix(message: text, wav: nil, feedback: said, context: DictationShared.readContext())
         extend()
         state.id += 1
         state.edit = nil
@@ -222,10 +222,10 @@ final class DictationService {
     /// After Fix: what you said about the message goes to the server with the message; the keyboard swaps in
     /// the corrected one. If the server's GPU is taken, it gets this phone's transcript of what you said instead.
     private func finishFix(message: String, wav: Data?, device: () async -> String, drop: () -> Void, context: FieldContext) async {
-        var out = await Self.fix(message: message, wav: wav, feedback: "", context: context)
+        var out = await DictationEngine.fix(message: message, wav: wav, feedback: "", context: context)
         if out == nil {
             let heard = await device()
-            if !heard.isEmpty { out = await Self.fix(message: message, wav: nil, feedback: heard, context: context) }
+            if !heard.isEmpty { out = await DictationEngine.fix(message: message, wav: nil, feedback: heard, context: context) }
         } else {
             drop()
         }
@@ -243,45 +243,6 @@ final class DictationService {
             state.detail = "Couldn't fix it: Turnwise AI didn't answer within two minutes. Try again later."
         }
         DictationShared.write(state)
-    }
-
-    /// POST /api/dictate/fix. Nil if the server is away, busy or slow.
-    private static func fix(message: String, wav: Data?, feedback: String, context: FieldContext) async -> (text: String, lessons: [FixLesson])? {
-        guard !DictationEngine.serverURL.isEmpty, let url = URL(string: DictationEngine.serverURL + "/api/dictate/fix") else { return nil }
-        let boundary = "turnwise-\(UUID().uuidString)"
-        var body = Data()
-        func field(_ s: String) { body.append(s.data(using: .utf8)!) }
-        func text(_ name: String, _ value: String) {
-            if !value.isEmpty { field("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n") }
-        }
-        text("text", message)
-        text("feedback", feedback)
-        text("lang", DictationSettings.shared.language)
-        text("style", DictationEngine.style)
-        text("field", context.field)
-        text("words", DictationCleanup.shared.targets(words: DictationEngine.words).joined(separator: "\n"))
-        text("rules", DictationSettings.shared.rules.joined(separator: "\n"))
-        if let wav {
-            field("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"feedback.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
-            body.append(wav)
-            field("\r\n")
-        }
-        field("--\(boundary)--\r\n")
-        var req = URLRequest(url: url, timeoutInterval: 120)   // the server may wake the LLM box first
-        req.httpMethod = "POST"
-        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        guard let (data, resp) = try? await URLSession.shared.upload(for: req, from: body),
-              (resp as? HTTPURLResponse)?.statusCode == 200,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let fixed = json["text"] as? String, !fixed.isEmpty else { return nil }
-        #if DEBUG
-        NSLog("Turnwise dictation: fix heard: %@", json["feedback"] as? String ?? "")
-        #endif
-        let lessons = (json["lessons"] as? [[String: Any]] ?? []).map {
-            FixLesson(kind: $0["kind"] as? String ?? "", heard: $0["heard"] as? String ?? "", word: $0["word"] as? String ?? "",
-                      everywhere: $0["everywhere"] as? Bool ?? false, rule: $0["rule"] as? String ?? "")
-        }
-        return (fixed, lessons)
     }
 
     /// The keyboard saw you change some of its words by hand: which were words it misheard?

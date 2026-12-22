@@ -23,6 +23,8 @@ final class Hotkey {
     var release: () -> Void = {}
     /// Another key went down: with ours held, it's a shortcut or an accent and not dictation.
     var otherKey: (_ escape: Bool) -> Void = { _ in }
+    /// Shift is down along with our key: this one is a fix.
+    var shift: () -> Void = {}
     private var monitors: [Any] = []
     private var down = false
 
@@ -39,6 +41,7 @@ final class Hotkey {
     private func handle(_ e: NSEvent) {
         if e.type == .keyDown { return otherKey(e.keyCode == 53) }
         let key = DictationSettings.shared.hotkey
+        defer { if down && e.modifierFlags.contains(.shift) { shift() } }
         guard e.keyCode == key.code else { return }
         let now = e.modifierFlags.rawValue & key.bit != 0
         guard now != down else { return }
