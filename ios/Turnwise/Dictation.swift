@@ -274,7 +274,9 @@ final class DictationService {
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let fixed = json["text"] as? String, !fixed.isEmpty else { return nil }
+        #if DEBUG
         NSLog("Turnwise dictation: fix heard: %@", json["feedback"] as? String ?? "")
+        #endif
         let lessons = (json["lessons"] as? [[String: Any]] ?? []).map {
             FixLesson(kind: $0["kind"] as? String ?? "", heard: $0["heard"] as? String ?? "", word: $0["word"] as? String ?? "",
                       everywhere: $0["everywhere"] as? Bool ?? false, rule: $0["rule"] as? String ?? "")

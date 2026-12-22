@@ -107,9 +107,10 @@ enum DictationEngine {
             if code == 200 {
                 guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let text = json["text"] as? String else { return nil }
-                // Stays in the phone's own log: what the speech model heard, and what the clean-up made of it.
+                #if DEBUG   // what you say stays out of the log in released apps
                 NSLog("Turnwise dictation: server heard: %@", json["raw"] as? String ?? "")
                 NSLog("Turnwise dictation: server wrote: %@ (%d ms)", text, json["ms"] as? Int ?? 0)
+                #endif
                 Self.saidEdit = json["edit"] as? Bool ?? false
                 return text
             }
@@ -248,7 +249,7 @@ final class OnDevice: @unchecked Sendable {
         analyzer = SpeechAnalyzer(modules: [transcriber])
         let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream()
         input = cont
-        let t = transcriber, a = analyzer
+        let t = transcriber, a = analyzer, hindi = locale.identifier.hasPrefix("hi")
         // The results stream ends after the last words; text it never marks final still counts.
         collected = Task {
             var done = "", latest = ""
@@ -256,7 +257,7 @@ final class OnDevice: @unchecked Sendable {
                 for try await r in t.results {
                     let text = String(r.text.characters)
                     if r.isFinal { done += text; latest = "" } else { latest = text }
-                    DictationShared.writeLive(done + latest)
+                    DictationShared.writeLive(hindi ? Hinglish.shared.latin(text: done + latest) : done + latest)
                 }
                 SpeechModel.missing = false
             } catch {
@@ -414,9 +415,11 @@ final class Pieces {
         let rest = pcm.count > sent ? Data(pcm.dropFirst(sent)) : Data()
         guard let json = await Self.post("/api/dictate/finish", ["session": id, "index": "\(index)"], rest,
                                          timeout: min(30, 10 + Double(rest.count) / 32_000 / 2)) else { return nil }
+        #if DEBUG
         NSLog("Turnwise dictation: server heard: %@", json["raw"] as? String ?? "")
         NSLog("Turnwise dictation: server wrote in %d pieces: %@ (%d ms after done)", json["pieces"] as? Int ?? 0,
               json["text"] as? String ?? "", json["ms"] as? Int ?? 0)
+        #endif
         let text = (json["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         DictationEngine.saidEdit = json["edit"] as? Bool ?? false
         return text.isEmpty ? nil : text

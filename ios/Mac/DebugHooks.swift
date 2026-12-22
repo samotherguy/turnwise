@@ -3,13 +3,17 @@ import AppKit
 import AVFoundation
 
 /// For testing without hands: `-testWav file.wav` prints what a recording becomes, and the distributed notification
-/// "turnwise.key" with "down" or "up" presses the hotkey as the keyboard would. Left out of release builds.
+/// "turnwise.key" with "down", "up" or "esc" presses the hotkey as the keyboard would. Left out of release builds.
 @MainActor
 enum DebugHooks {
     static func run() -> Bool {
         DistributedNotificationCenter.default().addObserver(forName: .init("turnwise.key"), object: nil, queue: .main) { n in
-            let down = n.object as? String == "down"
+            let what = n.object as? String, down = what == "down"
             MainActor.assumeIsolated {
+                if what == "esc" {
+                    for d in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: d)?.post(tap: .cghidEventTap) }
+                    return
+                }
                 let key = DictationSettings.shared.hotkey
                 let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key.code), keyDown: down)
                 e?.type = .flagsChanged
