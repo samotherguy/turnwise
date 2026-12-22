@@ -12,6 +12,8 @@
 		1BC0B83EFFA3715B6BCEB59D /* frito_sit_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 592FF5278F66AD90B3576693 /* frito_sit_blink.png */; };
 		265FB71A400FFC774F84F9A5 /* ramona_sit_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 476EB8E0049604AFA800E4AE /* ramona_sit_blink.png */; };
 		28F466F3339403F0E15EE75E /* ListenActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7043BCDA917F7B79662E2A32 /* ListenActivity.swift */; };
+		293CD6CDD0CBB72FD9DAD61D /* DictationFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = C224AE706A97BBF4508D3BED /* DictationFix.swift */; };
+		4799E0F173ACE3387CF9B993 /* DictationFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = C224AE706A97BBF4508D3BED /* DictationFix.swift */; };
 		48252EEAE4A0A20933DB6FBD /* frito_alert.png in Resources */ = {isa = PBXBuildFile; fileRef = E8924F99B6B1F33AAB19A560 /* frito_alert.png */; };
 		48773D4AAB29E7242FC19AEF /* DictationCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD907749BF146AF2AA1175EF /* DictationCleanup.swift */; };
 		4A14E2294B2351321EC506A1 /* ListenWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46299D8277481BD8D341304 /* ListenWidget.swift */; };
@@ -36,6 +38,7 @@
 		CFAFE5EF5DF22E79DCE5DB42 /* ramona_think.png in Resources */ = {isa = PBXBuildFile; fileRef = 7C6F116E22765872D2EC1F2C /* ramona_think.png */; };
 		D3426AE4677FDDD2F365821B /* ramona_think_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 15DD6D00E5F6BFFE39A21729 /* ramona_think_blink.png */; };
 		D3DAC5BAFC25E7949D8E4724 /* DictationWelcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 275F54E8BA8FAB9543A6EB0A /* DictationWelcome.swift */; };
+		D666D5AFA296D4529E91C1DB /* DictationFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = C224AE706A97BBF4508D3BED /* DictationFix.swift */; };
 		D7FCF57F9D3D2A64AB2A3CBD /* frito_think_blink.png in Resources */ = {isa = PBXBuildFile; fileRef = 4BD99A8AF98263F39D7934A7 /* frito_think_blink.png */; };
 		D8CB875ADBA46BBF0B6825D9 /* TurnwiseWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -98,6 +101,7 @@
 		BA64F4742D2F72C874E0EEE4 /* ramona_sit.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ramona_sit.png; sourceTree = "<group>"; };
 		BD21E3950B77172C377926FA /* Widget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Widget.entitlements; sourceTree = "<group>"; };
 		BEFA23F6E602E6CE9F64C97B /* cats */ = {isa = PBXFileReference; lastKnownFileType = folder; name = cats; path = ../android/app/src/main/assets/cats; sourceTree = SOURCE_ROOT; };
+		C224AE706A97BBF4508D3BED /* DictationFix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationFix.swift; sourceTree = "<group>"; };
 		C28EED01C588E2BC551E8E46 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
 		D751F85728AB4F6A340402B0 /* TurnwiseWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TurnwiseWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		DBFEE6A18E1F46A771263714 /* frito_sit.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = frito_sit.png; sourceTree = "<group>"; };
@@ -163,6 +167,7 @@
 			isa = PBXGroup;
 			children = (
 				FD907749BF146AF2AA1175EF /* DictationCleanup.swift */,
+				C224AE706A97BBF4508D3BED /* DictationFix.swift */,
 				8CC4E7C0EF3C77D5DFC59697 /* DictationShared.swift */,
 				7043BCDA917F7B79662E2A32 /* ListenActivity.swift */,
 				FC1F3886349E597331449072 /* ListenShared.swift */,
@@ -392,6 +397,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				86DA19EB9AAC3A4BA5FCC5D7 /* DictationCleanup.swift in Sources */,
+				D666D5AFA296D4529E91C1DB /* DictationFix.swift in Sources */,
 				8CC8A4A18D547067980292F5 /* DictationShared.swift in Sources */,
 				28F466F3339403F0E15EE75E /* ListenActivity.swift in Sources */,
 				4F1897E63CCF1F2E447EE613 /* ListenShared.swift in Sources */,
@@ -405,6 +411,7 @@
 			files = (
 				575331139E5E13ACE0F3CF8E /* Dictation.swift in Sources */,
 				48773D4AAB29E7242FC19AEF /* DictationCleanup.swift in Sources */,
+				293CD6CDD0CBB72FD9DAD61D /* DictationFix.swift in Sources */,
 				CAEE9EF6C704C811ECB0D39F /* DictationShared.swift in Sources */,
 				D3DAC5BAFC25E7949D8E4724 /* DictationWelcome.swift in Sources */,
 				8E83983C205B0225EE8C1226 /* ListenActivity.swift in Sources */,
@@ -418,6 +425,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				ABB8D59837BA42A596D232C1 /* DictationCleanup.swift in Sources */,
+				4799E0F173ACE3387CF9B993 /* DictationFix.swift in Sources */,
 				CBE459C9FFB4A1B607B42FAF /* DictationShared.swift in Sources */,
 				8BABE323C37D4875A85B3B37 /* KeyboardViewController.swift in Sources */,
 			);

@@ -26,6 +26,9 @@ interface DictationPrefs {
     /** Names and terms to spell your way, as typed: one per line or separated by commas. */
     var wordsText: String
     val words: List<String> get() = wordsText.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+    /** How you like your text, one rule per line ("Keep 'gonna' as I say it."), sent with every dictation. Fix suggests them. */
+    var rulesText: String
+    val rules: List<String> get() = rulesText.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
     /** Spoken shortcuts, one per line: "my calendar link = https://…". Saying the first part types the second. */
     var snippetsText: String
     /** The last dictations, newest first, separated by U+001E; kept only on this phone. */
@@ -48,6 +51,7 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
     var language by remember { mutableStateOf(DictationSettings.language) }
     var style by remember { mutableStateOf(DictationSettings.style) }
     var words by remember { mutableStateOf(DictationSettings.wordsText) }
+    var rules by remember { mutableStateOf(DictationSettings.rulesText) }
     var shortcuts by remember { mutableStateOf(DictationSettings.snippetsText) }
     var minutes by remember { mutableStateOf(DictationSettings.sessionMinutes) }
     Panel {
@@ -111,6 +115,18 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
             label = { Text("Words to spell your way") },
             placeholder = { Text("Names, places, jargon, one per line. Fix a word it keeps mishearing with: wrong -> right") },
             modifier = Modifier.fillMaxWidth(), minLines = 2,
+        )
+        OutlinedTextField(
+            rules, { rules = it; DictationSettings.rulesText = it },
+            label = { Text("How you like your text") },
+            placeholder = { Text("One rule per line, for example: Keep 'basically' when I say it.") },
+            modifier = Modifier.fillMaxWidth(), minLines = 2,
+        )
+        Text(
+            "After the keyboard types something, tap Fix and say what it got wrong. It corrects the message and can " +
+                "suggest a word or a rule for these lists; nothing is added unless you tap Save. Fix needs Turnwise AI. " +
+                "Rules are followed by Turnwise AI and by a phone that runs its own language model.",
+            style = MaterialTheme.typography.bodySmall,
         )
         if (snippets) OutlinedTextField(
             shortcuts, { shortcuts = it; DictationSettings.snippetsText = it },

@@ -7,4 +7,6 @@ struct FieldContext: Codable {
     var before = ""
     /// "message", "email address", "web address", "search" or "text", guessed from the field's keyboard settings.
     var field = "text"
+    /// Set when you tapped Fix: the message to correct, and this recording is what went wrong with it.
+    var fix: String?
 }

@@ -115,6 +115,7 @@ targets:
       - Keyboard
       - Common/DictationShared.swift
       - Common/DictationCleanup.swift
+      - Common/DictationFix.swift
     configFiles:
       Debug: KeyboardConfig.xcconfig
       Release: KeyboardConfig.xcconfig
