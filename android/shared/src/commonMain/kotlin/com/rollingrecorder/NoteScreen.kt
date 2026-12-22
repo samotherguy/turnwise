@@ -195,7 +195,7 @@ fun NoteScreen(
                         DropdownMenu(menu, { menu = false }, containerColor = Raised) {
                             listOf(
                                 "ask" to "Ask about this recording", "rename" to "Rename", "folder" to "Move to folder…",
-                                "transcript" to "Copy transcript", "pick" to "Copy some turns…", "copy" to "Copy markdown", "retry" to (if (isPhone) "Re-transcribe on this phone" else "Re-transcribe"),
+                                "transcript" to "Copy transcript", "pick" to "Copy some turns…", "copy" to "Copy markdown", "retry" to (if (isPhone) "Re-transcribe on this $thisDevice" else "Re-transcribe"),
                             ).plus(if (isPhone && redoOnBox != null) listOf("box" to "Redo on the box (full quality)") else emptyList()).plus("delete" to "Delete").forEach { (k, l) ->
                                 DropdownMenuItem(
                                     text = { Text(l, color = if (k == "delete") MaterialTheme.colorScheme.error else Color.White) },
@@ -270,7 +270,7 @@ fun NoteScreen(
     }
     val sel = picked
     if (n != null && sel != null) Row(
-        Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = padding.calculateBottomPadding())
+        Modifier.align(Alignment.BottomCenter).padding(start = padding.side(), end = padding.side(), bottom = padding.calculateBottomPadding())
             .fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Raised).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

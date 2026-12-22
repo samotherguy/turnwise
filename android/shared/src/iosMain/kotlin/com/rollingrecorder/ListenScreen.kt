@@ -81,7 +81,7 @@ fun ListenScreen(
                     val docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).first() as String
                     NSFileManager.defaultManager.createDirectoryAtPath("$docs/pending", true, null, null)
                     val ms = l.cut(s.first, s.last, "$docs/pending/${created}__$name")
-                    snackbar.showSnackbar("Kept on this phone (${fmtDur(ms)}). It is under Record, ready to send.")
+                    snackbar.showSnackbar("Kept on this $thisDevice (${fmtDur(ms)}). It is under Record, ready to send.")
                 }
             } catch (t: Throwable) {
                 if (t !is CancellationException) snackbar.showSnackbar("Could not ${if (send) "send" else "keep"} it: ${t.message}")
@@ -121,8 +121,10 @@ fun ListenScreen(
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
-                    "On iPhone, listening carries on with the screen locked and after a call. It stops if you swipe Turnwise " +
-                        "away or restart the phone; opening Turnwise starts it again. Nothing is recorded during a call.",
+                    if (onMac) "Listening carries on behind other windows. It stops if you quit Turnwise or the Mac goes to " +
+                        "sleep; opening Turnwise starts it again."
+                    else "Listening carries on with the screen locked and after a call. It stops if you swipe Turnwise " +
+                        "away or restart the $thisDevice; opening Turnwise starts it again. Nothing is recorded during a call.",
                     style = MaterialTheme.typography.bodySmall, color = Mist,
                 )
             }

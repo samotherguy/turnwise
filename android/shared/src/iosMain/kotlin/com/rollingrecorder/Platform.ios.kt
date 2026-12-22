@@ -16,8 +16,24 @@ import org.jetbrains.skia.Image
 import platform.Foundation.NSBundle
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSProcessInfo
 import platform.Foundation.dataWithContentsOfFile
+import platform.Foundation.isiOSAppOnMac
+import platform.UIKit.UIDevice
+import platform.UIKit.UIUserInterfaceIdiomPad
 import platform.posix.memcpy
+
+/** The iPad app running on an Apple silicon Mac, in a window like any other. */
+val onMac = NSProcessInfo.processInfo.isiOSAppOnMac()
+
+/** macOS shows iPad apps at 77%, which leaves small print too small to read; this brings text near the Mac's own sizes. */
+val uiScale = if (onMac) 1.15f else 1f
+
+actual val thisDevice: String = when {
+    onMac -> "Mac"
+    UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad -> "iPad"
+    else -> "phone"
+}
 
 actual fun isUnreachable(t: Throwable): Boolean = t is DarwinHttpRequestException || t is HttpRequestTimeoutException
 

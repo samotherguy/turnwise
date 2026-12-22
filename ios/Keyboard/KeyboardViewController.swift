@@ -263,6 +263,7 @@ struct KeyboardView: View {
         Group {
             if model.phase == .listening || model.phase == .working { listening } else { idle }
         }
+        .frame(maxWidth: 640)   // on an iPad the keys stay near the middle, not at the far edges
         .animation(.easeInOut(duration: 0.18), value: model.phase)
         .coordinateSpace(name: "keyboard")
         // Tap to talk: talk until ✓. Hold it: talk while held, let go to finish (push to talk). Watched here,
@@ -282,6 +283,14 @@ struct KeyboardView: View {
     private var idle: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top) {
+                // iPhone draws its own globe below the keyboard; iPad leaves it, and the way to put the keyboard away, to us.
+                if model.showsGlobe, let c = model.controller {
+                    GlobeKey(controller: c).frame(width: 40, height: 40)
+                        .background(Color(.systemBackground), in: Circle())
+                        .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+                    RoundKey(label: "Hide keyboard", action: { c.dismissKeyboard() }) { Image(systemName: "keyboard.chevron.compact.down") }
+                        .padding(.trailing, 8)
+                }
                 Group {
                     if !model.undoText.isEmpty && model.note.isEmpty {
                         // Wispr-style: one tap takes the whole dictation back out.
@@ -540,6 +549,20 @@ struct RepeatKey<Label: View>: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { action() }
     }
+}
+
+/// The globe: tap for the next keyboard, hold for the list. UIKit handles both, but only from a real UIControl.
+private struct GlobeKey: UIViewRepresentable {
+    let controller: UIInputViewController
+    func makeUIView(context: Context) -> UIButton {
+        let b = UIButton(type: .system)
+        b.setImage(UIImage(systemName: "globe", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
+        b.tintColor = .label
+        b.accessibilityLabel = "Next keyboard"
+        b.addTarget(controller, action: #selector(UIInputViewController.handleInputModeList(from:with:)), for: .allTouchEvents)
+        return b
+    }
+    func updateUIView(_ view: UIButton, context: Context) {}
 }
 
 /// A small round key like ✕ and ✓, for delete and return.

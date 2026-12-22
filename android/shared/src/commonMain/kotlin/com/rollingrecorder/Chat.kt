@@ -74,9 +74,9 @@ private class ChatsData(val sessions: List<ChatSummary>, val titles: Map<String,
 
 /** All chats ([note] = null, the Ask tab) or the chats about one recording. */
 @Composable
-fun ChatsScreen(note: String?, api: Backend, snackbar: SnackbarHostState, padding: PaddingValues, back: (() -> Unit)?, openChat: (String) -> Unit) {
+fun ChatsScreen(note: String?, api: Backend, snackbar: SnackbarHostState, padding: PaddingValues, back: (() -> Unit)?, selected: String? = null, openChat: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    val polled = rememberPolled("chats:${note.orEmpty()}") {
+    val polled = rememberPolled("chats:${note.orEmpty()}|${Bus.chatsVersion}", cacheKey = "chats:${note.orEmpty()}") {
         val sessions = api.chats(note)
         @Suppress("UNCHECKED_CAST")
         val notes = if (note == null) (PollCache["notes|"] as? List<NoteSummary>) ?: api.notes() else emptyList()
@@ -119,10 +119,10 @@ fun ChatsScreen(note: String?, api: Backend, snackbar: SnackbarHostState, paddin
         if (data != null && data.sessions.isEmpty()) item { Text("No chats yet.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
         items(data?.sessions ?: emptyList(), key = { it.id }) { s ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { openChat(s.id) }.padding(vertical = 12.dp, horizontal = 4.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (s.id == selected) Raised else Color.Transparent).clickable { openChat(s.id) }.padding(vertical = 12.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(44.dp).background(Raised, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp).background(if (s.id == selected) Ink else Raised, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Rounded.Chat, null, tint = if (s.model == "claude") Color(0xFFD9A66B) else Green, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(12.dp))
@@ -172,6 +172,7 @@ fun ChatScreen(
             listOf<ChatRow>(ChatRow.Msg(mi)) + if (m.role == "assistant" && !m.pending) m.sources.mapIndexed { k, s -> ChatRow.Src(mi, k + 1, s) } else emptyList()
         } ?: emptyList()
     }
+    LaunchedEffect(chat?.title) { if (chat != null) Bus.chatsVersion++ }
     val header = 1
     LaunchedEffect(chat?.messages?.size, chat?.answering) { if (rows.isNotEmpty()) listState.animateScrollToItem(rows.size - 1 + header) }
 
@@ -198,9 +199,10 @@ fun ChatScreen(
         }
     }
 
+    val side = padding.side()
     val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = maxOf(padding.calculateBottomPadding(), ime))) {
-        Box(Modifier.padding(horizontal = 16.dp)) {
+        Box(Modifier.padding(horizontal = side)) {
             TopBar(back, "Chats") {
                 Box {
                     IconButton(onClick = { menu = true }, enabled = chat != null) { Icon(Icons.Rounded.MoreVert, "More actions", tint = Color.White) }
@@ -217,7 +219,7 @@ fun ChatScreen(
         }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(), state = listState,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = side, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -252,9 +254,16 @@ fun ChatScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val can = input.isNotBlank() && chat?.answering == false && !sending
             TextField(
-                input, { input = it }, placeholder = { Text("Ask a question") },
+                input,
+                { new ->
+                    // On iPad and Mac, Return sends. iOS hands over the line break rather than the key; pasted ones stay.
+                    val returned = thisDevice != "phone" && new.length == input.length + 1 && new.count { it == '\n' } > input.count { it == '\n' }
+                    if (!returned) input = new else if (can) ask()
+                },
+                placeholder = { Text("Ask a question") },
                 enabled = chat != null && !chat.answering, shape = CircleShape, maxLines = 4,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Raised, unfocusedContainerColor = Raised, disabledContainerColor = Raised,
@@ -263,7 +272,6 @@ fun ChatScreen(
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
-            val can = input.isNotBlank() && chat?.answering == false && !sending
             Box(
                 Modifier.size(48.dp).background(if (can) Green else Raised, CircleShape).clickable(enabled = can) { ask() },
                 contentAlignment = Alignment.Center,
@@ -278,7 +286,7 @@ fun ChatScreen(
         }
         "delete" -> ConfirmDialog("Delete this chat?", "", "Delete", true, { dialog = null }) {
             dialog = null
-            scope.launch { try { api.deleteChat(sid); back() } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) } }
+            scope.launch { try { api.deleteChat(sid); Bus.chatsVersion++; back() } catch (t: Throwable) { snackbar.showSnackbar(errorText(t)) } }
         }
     }
 }

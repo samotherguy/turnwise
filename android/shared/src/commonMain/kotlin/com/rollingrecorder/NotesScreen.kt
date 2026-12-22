@@ -41,7 +41,7 @@ import kotlinx.coroutines.delay
  * Same rows and grouping as Android's NotesTab, without the phone's recorder, uploads and on-device notes (not in step one).
  */
 @Composable
-fun NotesScreen(server: Backend, prefs: Prefs, padding: PaddingValues, openNote: (String) -> Unit, top: @Composable () -> Unit = {}) {
+fun NotesScreen(server: Backend, prefs: Prefs, padding: PaddingValues, openNote: (String) -> Unit, selected: String? = null, top: @Composable () -> Unit = {}) {
     var q by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var view by rememberSaveable { mutableStateOf(prefs.notesView) }
@@ -95,7 +95,7 @@ fun NotesScreen(server: Backend, prefs: Prefs, padding: PaddingValues, openNote:
                     Text(if (query.isNotEmpty()) "No matches." else "No notes yet.", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            query.isNotEmpty() -> items(list, key = { it.id }) { NoteRow(it, showDate = true, showFolder = true) { openNote(it.id) } }
+            query.isNotEmpty() -> items(list, key = { it.id }) { NoteRow(it, showDate = true, showFolder = true, selected = it.id == selected) { openNote(it.id) } }
             else -> {
                 val groups = list.groupBy { if (view == "folder") it.folder else dayLabel(it.created) }
                 val keys = if (view == "folder") groups.keys.sortedWith(compareBy({ it.isEmpty() }, { it.lowercase() })) else groups.keys.toList()
@@ -108,7 +108,7 @@ fun NotesScreen(server: Backend, prefs: Prefs, padding: PaddingValues, openNote:
                             modifier = Modifier.padding(top = 12.dp, start = 4.dp),
                         )
                     }
-                    items(ns, key = { it.id }) { NoteRow(it, showDate = view == "folder", showFolder = view != "folder") { openNote(it.id) } }
+                    items(ns, key = { it.id }) { NoteRow(it, showDate = view == "folder", showFolder = view != "folder", selected = it.id == selected) { openNote(it.id) } }
                 }
             }
         }

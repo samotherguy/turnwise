@@ -54,12 +54,12 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
         SectionTitle("Dictation keyboard")
         Text("Transcribe on", style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("On this phone", engine == "device") { engine = "device"; DictationSettings.engine = "device" }
+            Pill("On this $thisDevice", engine == "device") { engine = "device"; DictationSettings.engine = "device" }
             Pill("Turnwise AI", engine == "server") { engine = "server"; DictationSettings.engine = "server" }
         }
         Text(
             if (engine == "server") "Turnwise AI first, which handles Hinglish best. If it can't be reached in a few seconds, " +
-                "this phone transcribes instead."
+                "this $thisDevice transcribes instead."
             else "Works offline and is instant. Best for plain English; mixed Hindi and English is less accurate.",
             style = MaterialTheme.typography.bodySmall,
         )
@@ -69,7 +69,7 @@ fun DictationPanel(prefs: DictationPrefs, sessions: Boolean, setup: String, noSm
             Pill("Hinglish", language == "hi-IN") { language = "hi-IN"; DictationSettings.language = "hi-IN" }
         }
         Text(
-            if (engine == "server") "For this phone's own recogniser, when Turnwise AI can't be reached. Turnwise AI always " +
+            if (engine == "server") "For this $thisDevice's own recogniser, when Turnwise AI can't be reached. Turnwise AI always " +
                 "understands Hindi and English mixed, and writes Hindi words in English letters."
             else if (language == "hi-IN") "Hindi and English mixed. Hindi words stay as you said them, written in English letters."
             else "English only. Any Hindi you say may come out translated into English.",
@@ -135,7 +135,7 @@ fun RecentDictations(prefs: DictationPrefs) {
     if (items.isEmpty()) return
     Panel {
         SectionTitle("Recent dictations")
-        Text("Tap one to copy it. Kept only on this phone.", style = MaterialTheme.typography.bodySmall)
+        Text("Tap one to copy it. Kept only on this $thisDevice.", style = MaterialTheme.typography.bodySmall)
         items.forEachIndexed { i, text ->
             Text(
                 if (copied == i) "Copied" else text,

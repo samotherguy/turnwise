@@ -34,7 +34,7 @@ fun ClientSettingsScreen(
                     address, { address = it.trim() }, label = { Text("Turnwise address") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Your Tailscale Serve address. The phone must be on the tailnet.", style = MaterialTheme.typography.bodySmall)
+                Text("Your Tailscale Serve address. This $thisDevice must be on the tailnet.", style = MaterialTheme.typography.bodySmall)
                 if (address.trimEnd('/') != saved) TextButton(onClick = {
                     saved = address.trimEnd('/')
                     prefs.turnwiseUrl = saved

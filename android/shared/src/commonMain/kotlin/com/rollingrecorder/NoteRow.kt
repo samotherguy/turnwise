@@ -3,6 +3,7 @@ package com.rollingrecorder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,10 +44,13 @@ object PollCache {
 /** Bumped when the notes list must reload (upload, delete, rename). */
 object Bus {
     var notesVersion by mutableIntStateOf(0)
+    /** Bumped when a chat is made, renamed by its first question or deleted: on a wide screen the list is beside it. */
+    var chatsVersion by mutableIntStateOf(0)
 }
 
 @Composable
-fun Brand() {
+fun Brand() = BoxWithConstraints {
+    val cats = maxWidth >= CATS_FROM
     Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         Box(Modifier.size(36.dp).background(Brush.linearGradient(listOf(Color(0xFF2EE37A), Color(0xFF0E8F3C))), CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.GraphicEq, null, tint = Color.Black, modifier = Modifier.size(22.dp))
@@ -54,16 +58,16 @@ fun Brand() {
         Spacer(Modifier.width(12.dp))
         Text("Turnwise", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.weight(1f))
-        Duo(Mood.CHAT, Modifier.width(150.dp), celebrate = Bus.notesVersion, caption = true)
+        if (cats) Duo(Mood.CHAT, Modifier.width(150.dp), celebrate = Bus.notesVersion, caption = true)
     }
 }
 
 @Composable
-fun NoteRow(n: NoteSummary, showDate: Boolean, showFolder: Boolean, onClick: () -> Unit) {
+fun NoteRow(n: NoteSummary, showDate: Boolean, showFolder: Boolean, selected: Boolean = false, onClick: () -> Unit) {
     val st = n.status.state
     val grad = TILE_GRADIENTS[(n.id.hashCode() and 0x7fffffff) % TILE_GRADIENTS.size]
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (selected) Raised else Color.Transparent).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(grad)), contentAlignment = Alignment.Center) {
